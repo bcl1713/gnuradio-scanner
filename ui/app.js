@@ -29,46 +29,82 @@ const chartParams=new URLSearchParams(location.search);
 const canvas=$('audio-spectrum'), ctx=canvas.getContext('2d'), label=$('audio-state');
 const axis=[...document.querySelectorAll('.spectrum-axis span')], audioAxis=axis.map(x=>x.textContent);
 let chart='audio', stream, pending, scheduled=false, paintedCount=0, freshCount=0;
+const measureChart=chartParams.has('fps')||chartParams.get('local')==='1';
+let distinctCount=0,lastGeometry=null,nextPaint=0;
 let lastId=0, lastGeneration, lastArrival=0, lastSample=0, accent;
-function bounds(bins){
- const low=Math.min(...bins), high=Math.max(...bins), margin=Math.max(1,(high-low)*.1);
+function bounds(bins,other=bins){
+ let low=Infinity,high=-Infinity;
+ for(let i=0;i<bins.length;i++){low=Math.min(low,bins[i],other[i]);high=Math.max(high,bins[i],other[i])}
+ const margin=Math.max(1,(high-low)*.1);
  return [low-margin,high+margin];
 }
+let visual=null;
+function resetVisual(){visual=null}
+function visualFrame(bins,now){
+ if(!visual||visual.smooth.length!==bins.length){
+  visual={smooth:Float32Array.from(bins),peak:Float32Array.from(bins),hold:new Float64Array(bins.length),at:now};
+  visual.hold.fill(now+400);return visual;
+ }
+ const dt=Math.max(0,Math.min(1000,now-visual.at)), attack=1-Math.exp(-dt/100), decay=1-Math.exp(-dt/220);
+ for(let i=0;i<bins.length;i++){
+  const x=bins[i],s=visual.smooth[i];
+  visual.smooth[i]=s+(x-s)*(x>s?attack:decay);
+  if(x>=visual.peak[i]){visual.peak[i]=x;visual.hold[i]=now+400}
+  else if(now>visual.hold[i])visual.peak[i]=Math.max(x,visual.peak[i]-24*Math.min(dt,now-visual.hold[i])/1000);
+ }
+ visual.at=now;return visual;
+}
 function clearPlot(text='Unavailable'){
- pending=null;
+ resetVisual();pending=null;lastGeometry=null;nextPaint=0;
  if(label.textContent===text)return;
  ctx.clearRect(0,0,canvas.width,canvas.height);
  label.className='';label.textContent=text;
 }
 function drawSpectrum(s){
  for(const id of ['chart-audio','chart-rf'])$(id).disabled=false;
- if(!s?.channel||s.error||s.blanking||s.spectrum_generation!==lastGeneration)
+ const frequency=state=>state?.config?.channels?.find(c=>c.id===state.channel)?.frequency;
+ if(!s?.channel||s.error||s.blanking||s.spectrum_generation!==lastGeneration ||
+    s.channel!==latest?.channel || frequency(s)!==frequency(latest))
   clearPlot(s?.blanking?'Tuning':'Unavailable');
 }
 function paint(){
  scheduled=false;
- const f=pending;pending=null;
+ const f=pending;
  if(!f||document.hidden||!latest||latest.error||latest.blanking||latest.spectrum_generation!==f[0])return;
- if(performance.now()-lastArrival>300)return clearPlot();
+ const now=performance.now();
+ if(now-lastArrival>300)return clearPlot();
  const bins=f[3];
- freshCount++;
  if(!bins.length)return clearPlot('Silent');
- const [lo,hi]=bounds(bins), step=canvas.width/bins.length, scale=canvas.height/(hi-lo);
+ if(now+1<nextPaint){scheduled=true;requestAnimationFrame(paint);return}
+ nextPaint=Math.max(now-33.333,nextPaint)+33.333;
+ const v=visualFrame(bins,now), smoothed=v.smooth, peaks=v.peak;
+ const [lo,hi]=bounds(smoothed,peaks), step=canvas.width/bins.length, scale=canvas.height/(hi-lo);
  ctx.clearRect(0,0,canvas.width,canvas.height);
- ctx.fillStyle=accent;ctx.beginPath();
+ ctx.fillStyle=accent;ctx.beginPath();let geometry=2166136261;
  for(let i=0;i<bins.length;i++){
-  const h=Math.round((bins[i]-lo)*scale),x=Math.round(i*step);
+  const h=Math.max(0,Math.round((smoothed[i]-lo)*scale)),x=Math.round(i*step);
+  if(measureChart)geometry=Math.imul(geometry^h,16777619);
   ctx.rect(x,canvas.height-h,Math.round((i+1)*step)-x-1,h);
  }
+ ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();
+ for(let i=0;i<bins.length;i++){
+  const x=Math.round(i*step), y=Math.round(canvas.height-(peaks[i]-lo)*scale);
+  if(measureChart)geometry=Math.imul(geometry^y,16777619);
+  ctx.rect(x,y,Math.max(1,Math.round((i+1)*step)-x-1),2);
+ }
  ctx.fill();paintedCount++;
+ if(measureChart&&geometry!==lastGeometry){distinctCount++;lastGeometry=geometry}
  if(label.textContent!=='Live'){label.className='live';label.textContent='Live'}
+ if(pending===f){scheduled=true;requestAnimationFrame(paint)}
 }
 function receiveFrame(f){
  if(!f||!latest?.channel||latest.error||latest.blanking||latest.spectrum_generation!==f[0])return clearPlot(latest?.blanking?'Tuning':'Unavailable');
  if(lastGeneration!==f[0]){lastGeneration=f[0];lastId=0}
  if(!Number.isSafeInteger(f[2])||f[2]<=lastId)return;
  if(!Array.isArray(f[3])||(f[3].length&&f[3].length!==(chart==='rf'?160:133))||!f[3].every(Number.isFinite))return clearPlot();
- lastId=f[2]; lastArrival=performance.now();lastSample=f[1];pending=f;
+ const now=performance.now();
+ if(f[3].length&&pending?.[0]===f[0]&&now-lastArrival<100)return;
+ lastId=f[2]; lastArrival=now;lastSample=f[1];pending=f;if(f[3].length)freshCount++;
  if(!scheduled){scheduled=true;requestAnimationFrame(paint)}
 }
 function selectChart(name){
@@ -78,7 +114,7 @@ function selectChart(name){
  }
  const ticks=name==='rf'?['−300k','−150k','Tuned','+150k','+300 kHz']:audioAxis;
  axis.forEach((el,i)=>el.textContent=ticks[i]);
- canvas.setAttribute('aria-label',(name==='rf'?'RF relative to tuned channel':'Audio')+' spectrum, adaptive dBFS');
+ canvas.setAttribute('aria-label',(name==='rf'?'RF relative to tuned channel':'Audio')+' spectrum, adaptive dBFS, smoothed bars and white peak hold markers');
  accent=getComputedStyle(canvas).getPropertyValue('--accent-primary');
  if(document.hidden)return;
  const feed=stream=new EventSource('/api/spectrum/'+name);
@@ -91,13 +127,14 @@ selectChart(chartParams.get('chart')==='rf'?'rf':'audio');
 setInterval(()=>{
  if(performance.now()-lastArrival>450&&['Silent','Live'].includes(label.textContent))clearPlot();
 },100);
-if(chartParams.has('fps')||chartParams.get('local')==='1'){
+if(measureChart){
  $('fps').hidden=false;
- let start=performance.now(),count=0;
+ let start=performance.now(),count=0,distinct=0,fresh=0;
  setInterval(()=>{
   const now=performance.now();
-  $('fps').textContent=((paintedCount-count)*1000/(now-start)).toFixed(1)+' fps';
-  count=paintedCount;start=now;
+  const rate=n=>(n*1000/(now-start)).toFixed(1);
+  $('fps').textContent=rate(freshCount-fresh)+' in · '+rate(paintedCount-count)+' draw · '+rate(distinctCount-distinct)+' Δ';
+  count=paintedCount;distinct=distinctCount;fresh=freshCount;start=now;
  },10000);
 }
 function render(s){
