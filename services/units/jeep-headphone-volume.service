@@ -1,0 +1,14 @@
+[Unit]
+Description=Set Jeep SDR headphone PCM playback level
+StartLimitIntervalSec=300
+StartLimitBurst=12
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/amixer -c Headphones sset PCM 100%% unmute
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
