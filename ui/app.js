@@ -64,7 +64,7 @@ function bounds(bins,other=bins){
 }
 function spectrumGap(backingWidth,displayWidth){return 1.25*backingWidth/Math.max(1,displayWidth)}
 function spectrumEdge(i,count,sourceCount,width){return Math.round(Math.floor(i*sourceCount/count)*width/sourceCount)}
-function aggregateBins(bins,count=64){
+function aggregateBins(bins,count=32){
  const n=Math.min(count,bins.length), out=[];
  for(let i=0;i<n;i++){
   let peak=-Infinity;
@@ -112,21 +112,26 @@ function paint(){
  if(!bins.length)return clearPlot('Silent');
  if(now+1<nextPaint){scheduled=true;requestAnimationFrame(paint);return}
  nextPaint=Math.max(now-33.333,nextPaint)+33.333;
+ const displayWidth=Math.max(1,Math.floor(canvas.parentElement.getBoundingClientRect().width-2));
+ canvas.style.width=displayWidth+'px';canvas.style.marginInline='auto';
+ if(canvas.width!==displayWidth)canvas.width=displayWidth;
+ const gap=1, pitch=Math.max(1,Math.floor((canvas.width+gap)/bins.length));
+ const barWidth=Math.max(1,pitch-gap), left=Math.floor((canvas.width-(pitch*bins.length-gap))/2);
+ const edge=i=>left+i*pitch;
  const v=visualFrame(bins,now), smoothed=v.smooth, peaks=v.peak;
  const [lo,hi]=bounds(smoothed,peaks), scale=canvas.height/(hi-lo);
- const edge=i=>spectrumEdge(i,bins.length,f[4],canvas.width), gap=spectrumGap(canvas.width,canvas.getBoundingClientRect().width);
  ctx.clearRect(0,0,canvas.width,canvas.height);
  ctx.fillStyle=accent;ctx.beginPath();let geometry=2166136261;
  for(let i=0;i<bins.length;i++){
   const h=Math.max(0,Math.round((smoothed[i]-lo)*scale)),x=edge(i);
   if(measureChart)geometry=Math.imul(geometry^h,16777619);
-  ctx.rect(x,canvas.height-h,Math.max(1,edge(i+1)-x-gap),h);
+  ctx.rect(x,canvas.height-h,barWidth,h);
  }
  ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();
  for(let i=0;i<bins.length;i++){
   const x=edge(i), y=Math.round(canvas.height-(peaks[i]-lo)*scale);
   if(measureChart)geometry=Math.imul(geometry^y,16777619);
-  ctx.rect(x,y,Math.max(1,edge(i+1)-x-gap),2);
+  ctx.rect(x,y,barWidth,2);
  }
  ctx.fill();paintedCount++;
  if(measureChart&&geometry!==lastGeometry){distinctCount++;lastGeometry=geometry}
