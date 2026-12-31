@@ -1,0 +1,4 @@
+#!/bin/sh
+# Additive user autostart for labwc --merge-config: system autostart keeps
+# its own desktop, panel/notifications, kanshi and XDG session programs.
+/usr/bin/python3 "$HOME/.local/share/jeep-sdr/gnuradio/kiosk_splash.py" &
