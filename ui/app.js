@@ -265,9 +265,13 @@ if(new URLSearchParams(location.search).get('local')==='1')$('audio-row').hidden
  const a=$('audio'), fullscreen=$('fullscreen-toggle');
  const header=document.querySelector('header'), topline=document.querySelector('.topline');
  topline.append(fullscreen);
- const statuses=document.createElement('div'); statuses.className='remote-status';
- statuses.append($('link'),$('audio-state')); header.after(statuses);
- statuses.after($('fullscreen-status'));
+ header.after($('fullscreen-status'));
+ // Preserve complete status text for assistive technology and tooltips while
+ // providing bounded, unambiguous labels for compact layouts.
+ for(const node of [$('link'),$('audio-state')]){
+  const sync=()=>{const text=node.textContent; node.title=text; node.setAttribute('aria-label',(node.id==='link'?'Controller status: ':'Spectrum status: ')+text); node.dataset.compact=({'Controller online':'Online','Controller offline':'Offline','Connecting':'Connecting','Scanning':'Scan','Unavailable':'No data','Tuning':'Tuning','Live':'Live','Silent':'Silent'})[text] || 'Status';};
+  new MutationObserver(sync).observe(node,{childList:true,characterData:true,subtree:true}); sync();
+ }
  const player=document.createElement('div'); player.className='remote-player';
  const play=document.createElement('button'); play.id='audio-play'; play.type='button';
  const volumeLabel=document.createElement('label'); volumeLabel.className='volume-control';

@@ -264,9 +264,24 @@ html:not(.local-kiosk) .audio-fallback audio { margin-top:8px; }
  html:not(.local-kiosk) .topline summary { padding:8px; font-size:.875rem; }
 }
 @media(max-width:350px) { html:not(.local-kiosk) .topline summary { padding-inline:6px; } }
+@media (max-width:900px), (max-height:600px) {
+ html:not(.local-kiosk) header { gap:0; }
+ html:not(.local-kiosk) header h1 { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
+ html:not(.local-kiosk) header h1::after { content:none; }
+ html:not(.local-kiosk) .topline { width:100%; display:flex; flex-wrap:nowrap; align-items:center; justify-content:flex-end; gap:4px; }
+ html:not(.local-kiosk) .topline #link, html:not(.local-kiosk) .topline #audio-state { flex:none; box-sizing:border-box; text-align:center; white-space:nowrap; overflow:visible; font-size:0; padding:4px; }
+ html:not(.local-kiosk) .topline #link { width:82px; }
+ html:not(.local-kiosk) .topline #audio-state { width:70px; margin-right:auto; }
+ html:not(.local-kiosk) .topline #link::after, html:not(.local-kiosk) .topline #audio-state::after { content:attr(data-compact); font-size:.75rem; }
+}
+@media(max-width:550px) {
+ html:not(.local-kiosk) .topline summary { box-sizing:border-box; width:44px; min-width:44px; height:48px; display:flex; align-items:center; justify-content:center; font-size:0; padding:0; }
+ html:not(.local-kiosk) #presets-menu summary::after { content:'P'; font-size:1rem; font-weight:700; }
+ html:not(.local-kiosk) #settings-menu summary::after { content:'⚙'; font-size:1.25rem; }
+}
 </style>
 </head>
-<body><header><h1>JEEP / SCANNER</h1><div class="topline"><span class="badge" id="link" role="status">Connecting</span><span id="audio-state" role="status" aria-label="Spectrum status">Unavailable</span><details id="presets-menu"><summary>Presets</summary><div class="preset-panel settings-panel"><h2>Presets</h2><div id="presets"></div><h2>Add / edit preset</h2><form id="preset-form"><label>Name<input id="preset-name" required></label><label>Frequency (MHz)<input id="preset-frequency" type="number" min="24" max="1700" step="0.000001" required></label><label>Mode<select id="preset-mode"><option>AM</option><option>FM</option></select></label><button id="save-preset" type="submit">Add preset</button><button id="cancel-edit" type="button">New preset</button></form><div id="settings-message" role="status"></div></div></details><details id="settings-menu"><summary>Settings</summary><div class="preset-panel settings-panel">
+<body><header><h1>JEEP / SCANNER</h1><div class="topline"><span class="badge" id="link" role="status">Connecting</span><span id="audio-state" role="status" aria-label="Spectrum status">Unavailable</span><details id="presets-menu"><summary aria-label="Presets">Presets</summary><div class="preset-panel settings-panel"><h2>Presets</h2><div id="presets"></div><h2>Add / edit preset</h2><form id="preset-form"><label>Name<input id="preset-name" required></label><label>Frequency (MHz)<input id="preset-frequency" type="number" min="24" max="1700" step="0.000001" required></label><label>Mode<select id="preset-mode"><option>AM</option><option>FM</option></select></label><button id="save-preset" type="submit">Add preset</button><button id="cancel-edit" type="button">New preset</button></form><div id="settings-message" role="status"></div></div></details><details id="settings-menu"><summary aria-label="Settings">Settings</summary><div class="preset-panel settings-panel">
 <h2>Scan settings</h2><form id="settings-form"><label>Dwell (seconds)<input id="setting-dwell" type="number" min="0.05" max="60" step="any" required></label><label>Minimum signal hold (seconds)<input id="setting-min-hold" type="number" min="0" max="86400" step="any" required></label><label>Signal hang (seconds)<input id="setting-hang" type="number" min="0" max="3600" step="any" required></label><label>Blanking (seconds)<input id="setting-blank" type="number" min="0.2" max="5" step="any" required></label><button type="submit">Save settings</button></form><div id="scan-settings-message" role="status"></div>
 </div></details></div></header>
 <main><div class="receiver-card"><section id="now" aria-label="Current receiver status"><div id="state" role="status">Connecting</div><div id="name">No preset confirmed</div><div id="tuned-frequency">—</div><div id="detail">Waiting for controller</div><div id="progress">Scan position unavailable</div><div id="recent" hidden>Recently observed: unavailable</div><div class="meter-head"><div>Signal Power<span id="signal-source" class="sr-only">No recent sample</span></div><span id="signal-value">Unavailable</span></div><div id="signal-meter" class="meter-track" role="img" aria-label="Signal unavailable"><div id="signal-fill"></div><div id="threshold-marker" hidden></div></div><div class="meter-scale"><span>−120 dBFS</span><span id="threshold-marker-label" hidden></span><span>−10 dBFS</span></div></section>
