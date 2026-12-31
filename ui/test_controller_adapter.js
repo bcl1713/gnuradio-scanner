@@ -2,7 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const adapter=require('./controller-adapter.js');
-const status={revision:'r1',scanning:true,channel:'a',signal:-70,signal_hold:false,blanking:false,error:null,config:{channels:[{id:'a',label:'Tower',frequency:123700000,mode:'AM',bank:'Air',lockout:false}],banks:['Air'],mode_thresholds:{AM:-80,FM:-85},hang:2,min_hold:60,dwell:.5,blank:.25}};
+const status={revision:'r1',scanning:true,channel:'a',signal:-70,signal_hold:false,blanking:false,error:null,config:{channels:[{id:'a',label:'Tower',frequency:123700000,mode:'AM',bank:'Air',lockout:false}],banks:['Air'],mode_thresholds:{AM:-80,FM:-85},global_threshold:-80,hang:2,min_hold:60,dwell:.5,blank:.25}};
 test('maps actual controller state and applies versioned config edits without losing fields',()=>{
  const view=adapter.view(status);
  assert.equal(view.channel.label,'Tower'); assert.equal(view.threshold,-80);

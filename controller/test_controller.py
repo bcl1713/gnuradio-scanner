@@ -12,45 +12,39 @@ class ControllerTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.path=Path(self.tmp.name)/'settings.json'; self.rx=Receiver(); self.now=0
-        self.config={'channels':[{'id':'a','frequency':162400000,'mode':'FM','bank':'wx','threshold':-80,'lockout':False},{'id':'b','frequency':118000000,'mode':'AM','bank':'air','lockout':False}], 'mode_thresholds':{'FM':-85,'AM':-90}, 'banks':['wx','air'], 'hang':2,'min_hold':60,'dwell':.5,'blank':.25}
+        self.config={'channels':[{'id':'a','frequency':162400000,'mode':'FM','bank':'wx','threshold':-80,'lockout':False},{'id':'b','frequency':118000000,'mode':'AM','bank':'air','lockout':False}], 'mode_thresholds':{'FM':-85,'AM':-90}, 'global_threshold':-80, 'banks':['wx','air'], 'hang':2,'min_hold':60,'dwell':.5,'blank':.25}
         self.c=Controller(self.rx,self.path,self.config,clock=lambda:self.now)
     def test_threshold_save_failure_restores_receiver_and_original_config(self):
         from unittest.mock import patch
         self.c.select('a', self.c.revision)
         with patch('scanner.os.replace', side_effect=OSError('disk failure')):
             with self.assertRaisesRegex(OSError,'disk failure'):
-                self.c.set_threshold('a',-79,self.c.revision)
+                self.c.set_global_threshold(-79,self.c.revision)
         self.assertEqual(self.rx.calls[-2:], [('tune','a',-79),('tune','a',-80)])
         self.assertEqual(self.c.config['channels'][0]['threshold'],-80)
         self.assertEqual(self.c.status()['channel'],'a')
 
-    def test_threshold_reset_restores_mode_default(self):
-        self.c.select('a', self.c.revision)
-        self.c.set_threshold('a', None, self.c.revision)
-        self.assertNotIn('threshold', self.c.config['channels'][0])
-        self.assertEqual(self.rx.calls[-1], ('tune','a',-85))
-        self.assertNotIn('threshold', Controller(Receiver(),self.path).config['channels'][0])
-
-    def test_threshold_adjustment_rejects_changed_current_preset(self):
+    def test_threshold_adjustment_rejects_stale_action(self):
         self.c.action('scan'); self.c.tick(); revision=self.c.revision
         self.c.action('skip')
-        with self.assertRaisesRegex(ValueError,'preset changed'):
-            self.c.set_threshold('a',-79,revision)
+        with self.assertRaisesRegex(ValueError,'stale'):
+            self.c.set_global_threshold(-79,revision)
         self.assertEqual(self.c.status()['channel'],'b')
         self.assertEqual(self.c.config['channels'][0]['threshold'],-80)
         self.assertFalse(self.path.exists())
 
-    def test_threshold_adjustment_keeps_scanning_and_persists_only_current_preset(self):
+    def test_threshold_adjustment_keeps_scanning_and_persists_global(self):
         self.c.action('scan'); self.c.tick()
         revision=self.c.revision
-        self.c.set_threshold('a', -79, revision)
+        self.c.set_global_threshold(-79, revision)
         s=self.c.status()
         self.assertTrue(s['scanning']); self.assertEqual(s['channel'],'a')
-        self.assertEqual(s['config']['channels'][0]['threshold'],-79)
+        self.assertEqual(s['config']['channels'][0]['threshold'],-80)
+        self.assertEqual(s['config']['global_threshold'],-79)
         self.assertNotIn('threshold',s['config']['channels'][1])
         self.assertEqual(self.rx.calls[-1],('tune','a',-79))
-        self.assertEqual(Controller(Receiver(),self.path).config['channels'][0]['threshold'],-79)
-        with self.assertRaisesRegex(ValueError,'stale'): self.c.set_threshold('b',-78,revision)
+        self.assertEqual(Controller(Receiver(),self.path).config['global_threshold'],-79)
+        with self.assertRaisesRegex(ValueError,'stale'): self.c.set_global_threshold(-78,revision)
 
     def test_start_scan_clears_manual_channel_power_before_first_tune(self):
         self.c.select('a',self.c.revision); self.now=1; self.c.tick()

@@ -1,6 +1,6 @@
 # GNU Radio scanner — review snapshot
 
-Point-in-time snapshot collected 2026-12-31 UTC from the deployed Jeep SDR Raspberry Pi services. This repository is for code review, not a deployment recipe or a continuously synchronized source of truth. Later work in the separate controller and UI development workspaces is not included. No live files were modified for this snapshot.
+Review snapshot initially collected 2026-12-31 UTC from the deployed Jeep SDR Raspberry Pi services, with subsequent controller and UI updates copied from separate development workspaces. This repository is for code review, not a deployment recipe or a continuously synchronized source of truth. Workspace updates have not been independently compared to the live Pi for this revision; no live files were modified.
 
 ## Scope
 
@@ -28,4 +28,4 @@ node ui/test_controller_adapter.js
 node ui/test_gnuradio_ui.js
 ```
 
-At snapshot time the controller suite had one browser-test error: it tried to click a preset inside a closed disclosure after the deployed UI changed. GNU Radio-dependent tests skipped on the review host because its Python modules were unavailable. The suite does not establish production readiness.
+The controller tests include a browser integration test when Playwright and a browser are available. GNU Radio-dependent tests may skip where its Python modules are unavailable. The suite does not establish production readiness.

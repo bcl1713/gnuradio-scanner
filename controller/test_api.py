@@ -53,7 +53,7 @@ class HttpTests(unittest.TestCase):
             base='http://127.0.0.1:'+str(server.server_address[1])
             req=Request(base+'/api/select',json.dumps({'channel':'a','revision':c.revision}).encode(),{'Content-Type':'application/json'},method='POST')
             with urlopen(req) as r: self.assertEqual(json.load(r)['channel'],'a')
-            self.assertEqual(rx.calls,[('tune','a',-80)])
+            self.assertEqual(rx.calls,[('tune','a',-90)])
 
     def test_status_and_revision_guard(self):
         with tempfile.TemporaryDirectory() as d:
