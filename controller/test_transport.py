@@ -33,7 +33,11 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(server.requests[0], {'op': 'tune', 'frequency': 162400000, 'mode': 'FM', 'threshold': -85})
         self.assertIsNone(adapter.power())
         server.sample = {'ok': True, 'generation': 1, 'sequence': 1, 'power_dbfs': -80}
+        import time
+        frame = dict(at=time.monotonic(), id=1, silent=False, bins=[-40]*133)
+        server.sample['audio_spectrum'] = frame
         self.assertEqual(adapter.power(), -80)
+        self.assertEqual(getattr(adapter, 'audio_spectrum', None), frame)
         server.sample = {'ok': True, 'generation': 1, 'sequence': 1, 'power_dbfs': -80}
         self.assertIsNone(adapter.power())
         server.sample = {'ok': True, 'generation': 0, 'sequence': 2, 'power_dbfs': -80}

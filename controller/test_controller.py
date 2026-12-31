@@ -14,6 +14,28 @@ class ControllerTests(unittest.TestCase):
         self.path=Path(self.tmp.name)/'settings.json'; self.rx=Receiver(); self.now=0
         self.config={'channels':[{'id':'a','frequency':162400000,'mode':'FM','bank':'wx','threshold':-80,'lockout':False},{'id':'b','frequency':118000000,'mode':'AM','bank':'air','lockout':False}], 'mode_thresholds':{'FM':-85,'AM':-90}, 'global_threshold':-80, 'banks':['wx','air'], 'hang':2,'min_hold':60,'dwell':.5,'blank':.25}
         self.c=Controller(self.rx,self.path,self.config,clock=lambda:self.now)
+    def test_stream_generation(self):
+        self.rx.generation = 2**60
+        self.c.select('a',self.c.revision)
+        self.assertIsNone(self.c.stream_generation())
+        self.now=.3
+        self.assertEqual(self.c.stream_generation(),str(2**60))
+        self.assertEqual(self.c.status()['spectrum_generation'],str(2**60))
+        self.c.error='lost'
+        self.assertIsNone(self.c.stream_generation())
+
+    def test_spectrum_expires_and_blanks(self):
+        self.c.select('a', self.c.revision)
+        self.rx.audio_spectrum = dict(at=.25, id=3, silent=True, bins=[])
+        self.now=.25
+        self.c.tick()
+        self.assertEqual(self.c.status().get('audio_spectrum'), self.rx.audio_spectrum)
+        self.now=1
+        self.assertIsNone(self.c.status()['audio_spectrum'])
+        self.rx.audio_spectrum['at']=1
+        self.c.select('b', self.c.revision)
+        self.assertIsNone(self.c.status()['audio_spectrum'])
+
     def test_threshold_save_failure_restores_receiver_and_original_config(self):
         from unittest.mock import patch
         self.c.select('a', self.c.revision)

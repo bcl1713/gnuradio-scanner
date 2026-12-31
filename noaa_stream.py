@@ -28,7 +28,7 @@ def main():
     fifo=os.path.join(d,'receiver.pcm'); os.mkfifo(fifo,0o600)
     rx=ff=None
     try:
-        rx=subprocess.Popen(['/usr/bin/python3',str(root/'noaa_prototype.py'),fifo],stdout=subprocess.DEVNULL)
+        rx=subprocess.Popen(['/usr/bin/python3',str(root/'noaa_prototype.py'),fifo,'--headphones'],stdout=subprocess.DEVNULL)
         ff=subprocess.Popen(['ffmpeg','-nostdin','-hide_banner','-loglevel','warning','-f','s16le','-ar','48000','-ac','1','-i',fifo,'-c:a','libmp3lame','-b:a','64k','-f','mp3','pipe:1'],stdout=subprocess.PIPE)
         while True:
             if rx.poll() is not None: raise RuntimeError('receiver ended; closing source')

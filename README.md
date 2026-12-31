@@ -1,6 +1,6 @@
 # GNU Radio scanner — review snapshot
 
-Review snapshot initially collected 2026-12-31 UTC from the deployed Jeep SDR Raspberry Pi services, with subsequent controller and UI updates copied from separate development workspaces. This repository is for code review, not a deployment recipe or a continuously synchronized source of truth. Workspace updates have not been independently compared to the live Pi for this revision; no live files were modified.
+Review snapshot initially collected 2026-12-31 UTC from the deployed Jeep SDR Raspberry Pi services, with subsequent updates from the live deployment and development workspaces. This repository is for code review, not a deployment recipe or a continuously synchronized source of truth. Receiver, stream wrapper, controller production files and browser interface were compared with the live Pi for this update; supporting tests came from the development workspace. No live files were modified.
 
 ## Scope
 
@@ -9,7 +9,7 @@ Review snapshot initially collected 2026-12-31 UTC from the deployed Jeep SDR Ra
 - `noaa_prototype.py`, `noaa_stream.py`: deployed GNU Radio receiver and Icecast stream wrapper.
 - `readiness.py`, `handoff.py`: deployed service readiness and handoff helpers.
 - `services/units/`: deployed user-systemd service definitions.
-- `test_receiver.py`, `test_integration.py`: supporting receiver tests from the development workspace, whose receiver file matched the deployed receiver at collection. Three test files have only their repository-relative paths adjusted for this snapshot.
+- `test_receiver.py`, `test_integration.py`, `test_audio.py`, `test_spectrum.py`: supporting receiver tests from the development workspace. Some tests have only their repository-relative paths adjusted for this snapshot.
 
 The snapshot deliberately excludes Icecast configuration and credentials, station presets, controller state, audio captures, journals, logs, Python caches, historical backups, and the older Gqrx dashboard. The deployment needs separately provisioned configuration, software, GNU Radio/osmosdr, an SDR, Icecast and FFmpeg. Its service files refer to host-specific paths and a private network address; they should not be installed unchanged on another host. No license is specified; no permission to reuse is implied.
 
@@ -28,4 +28,4 @@ node ui/test_controller_adapter.js
 node ui/test_gnuradio_ui.js
 ```
 
-The controller tests include a browser integration test when Playwright and a browser are available. GNU Radio-dependent tests may skip where its Python modules are unavailable. The suite does not establish production readiness.
+The root audio and spectrum tests require NumPy. The controller tests include a browser integration test when Playwright and a browser are available. GNU Radio-dependent tests may skip where its Python modules are unavailable. The suite does not establish production readiness.

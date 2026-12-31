@@ -13,6 +13,7 @@ class ReceiverAdapter:
         if host != '127.0.0.1':
             raise ValueError('loopback required')
         self.address, self.timeout = (host, port), timeout
+        self.audio_spectrum = None
         self.generation = None
         self.sequence = 0
         if stale_timeout <= 0: raise ValueError('stale timeout must be positive')
@@ -33,6 +34,7 @@ class ReceiverAdapter:
         return response
 
     def tune(self, channel, threshold):
+        self.audio_spectrum = None
         self.generation = None
         response = self._request({'op': 'tune', 'frequency': channel['frequency'],
                                   'mode': channel['mode'], 'threshold': threshold})
@@ -58,6 +60,14 @@ class ReceiverAdapter:
         value = response.get('power_dbfs')
         if type(value) not in (int, float) or not math.isfinite(value):
             raise RuntimeError('invalid power')
+        frame = response.get('audio_spectrum')
+        self.audio_spectrum = None
+        if (isinstance(frame, dict) and type(frame.get('at')) in (int, float)
+                and type(frame.get('id')) is int and type(frame.get('silent')) is bool
+                and isinstance(frame.get('bins'), list)
+                and len(frame['bins']) == (0 if frame['silent'] else 133)
+                and all(type(x) is int and -100 <= x <= 6 for x in frame['bins'])):
+            self.audio_spectrum = {k:frame[k] for k in ('at','id','silent','bins')}
         self.sequence = sequence
         self.last_fresh = time.monotonic()
         return value

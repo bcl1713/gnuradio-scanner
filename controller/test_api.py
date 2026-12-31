@@ -10,6 +10,15 @@ from api import make_server
 from test_controller import Receiver
 
 class HttpTests(unittest.TestCase):
+    def test_spectrum_filter(self):
+        from api import fresh_frame
+        packet = ['17', 2.0, 18, [-60]*160]
+        self.assertTrue(fresh_frame(packet,'17',2.1,160))
+        self.assertFalse(fresh_frame(packet,'17',2.1,133))
+        self.assertFalse(fresh_frame(packet,'18',2.1,160))
+        self.assertFalse(fresh_frame(packet,'17',3,160))
+        self.assertFalse(fresh_frame(None,None,2.1,160))
+
     def test_explicit_bind_accepts_exact_host_and_origin(self):
         with tempfile.TemporaryDirectory() as d:
             config={'channels':[{'id':'a','frequency':162400000,'mode':'FM','bank':'wx','lockout':True}], 'mode_thresholds':{'AM':-90,'FM':-80}, 'banks':[], 'hang':2,'min_hold':60,'dwell':.5,'blank':.25}

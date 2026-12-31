@@ -83,10 +83,21 @@ class Controller:
             if os.path.exists(temp): os.unlink(temp)
     def eligible(self):
         return [i for i,c in enumerate(self.config['channels']) if c.get('include_in_scan',not c['lockout'] and c['bank'] in self.config['banks'])]
+    def stream_generation(self):
+        with self.lock:
+            if self.error or self.index is None or self.clock() < self.ready: return None
+            generation = getattr(self.receiver, 'generation', None)
+            return str(generation) if generation else None
+
     def status(self):
         with self.lock:
             signal=self.signal if self.signal_at is not None and self.clock()-self.signal_at < .2 else None
-            return {'scanning':self.scanning,'channel':None if self.index is None else self.config['channels'][self.index]['id'], 'signal':signal,'signal_hold':bool(self.detector and self.detector.opened is not None),'blanking':self.index is not None and self.clock()<self.ready,'revision':self.revision,'config':copy.deepcopy(self.config),'error':self.error}
+            frame = getattr(self.receiver, 'audio_spectrum', None)
+            now = self.clock()
+            if (self.error or self.index is None or now < self.ready or not frame
+                    or not 0 <= now - frame['at'] < .55):
+                frame = None
+            return {'spectrum_generation':self.stream_generation(), 'audio_spectrum':frame, 'scanning':self.scanning,'channel':None if self.index is None else self.config['channels'][self.index]['id'], 'signal':signal,'signal_hold':bool(self.detector and self.detector.opened is not None),'blanking':self.index is not None and self.clock()<self.ready,'revision':self.revision,'config':copy.deepcopy(self.config),'error':self.error}
     def configure(self, config, revision):
         with self.lock:
             if revision != self.revision: raise ValueError('stale revision')
