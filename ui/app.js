@@ -197,7 +197,14 @@ function render(s){
  $('recent').hidden=!s.scanning || !recent.length;
  $('recent').textContent=recent.length?'Recently observed (sampled): '+recent.join(' · '):'Recently observed: unavailable';
  $('threshold-marker').hidden=$('threshold-marker-label').hidden=!Number.isFinite(v.threshold);
- if(!$('threshold-marker').hidden){const at=pos(v.threshold)+'%';$('threshold-marker').style.left=at;$('threshold-marker-label').style.left=at;$('threshold-marker-label').style.setProperty('--p',at);$('threshold-marker-label').textContent='Threshold '+db(v.threshold)}
+ if(!$('threshold-marker').hidden){
+  const marker=$('threshold-marker'), label=$('threshold-marker-label'), track=$('signal-meter');
+  const fraction=pos(v.threshold)/100, width=track.clientWidth;
+  marker.style.left=(fraction*100)+'%';
+  const outside=v.threshold < -120?' · below scale':v.threshold > -10?' · above scale':'';
+  label.textContent='Threshold '+db(v.threshold)+outside;
+  label.style.left=Math.max(0,Math.min(width-label.offsetWidth,fraction*width-label.offsetWidth/2))+'px';
+ }
  for(const id of ['scan','hold'])$(id).disabled=busy;for(const [id,limit] of [['threshold-down',-160],['threshold-up',0]])$(id).disabled=(busy&&!thresholdWorking)||!Number.isFinite(v.threshold)||(!thresholdWorking&&v.threshold===limit);document.querySelectorAll('#settings-menu button[type=submit],#presets-menu form button,#presets-menu form input,#presets-menu form select').forEach(x=>x.disabled=busy);$('skip').disabled=busy||!s.scanning;
  $('scan').className=s.scanning&&!s.error?'active':'';$('hold').className=!s.scanning&&!s.error&&c?'active':'';
  const key=s.revision+':'+busy;

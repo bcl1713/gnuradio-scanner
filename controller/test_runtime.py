@@ -71,7 +71,7 @@ class RuntimeTest(unittest.TestCase):
                         box=page.locator(selector).bounding_box()
                         self.assertGreaterEqual(box['height'],44,selector)
                         self.assertLessEqual(box['y']+box['height'],600,selector)
-                    self.assertTrue(page.locator('#fps').evaluate('(el) => el.hidden'))
+                    self.assertFalse(page.locator('#fps').evaluate('(el) => el.hidden'))
                     self.assertNotIn('uncalibrated',page.locator('.meter-head').inner_text().lower())
                     self.assertIn('dBFS',page.locator('.meter-scale').inner_text())
                     self.assertEqual(page.locator('#presets-menu .graph-message').count(),0)
@@ -88,6 +88,63 @@ class RuntimeTest(unittest.TestCase):
                     self.assertIn('sampled',visibility['scanning']['text'])
                     self.assertTrue(visibility['holding'])
                     self.assertTrue(visibility['offlineHidden'])
+                    # Real rectangle geometry: both feeds at kiosk and mobile widths.
+                    for width,height in ((800,600),(800,480),(375,800)):
+                        page.set_viewport_size({'width':width,'height':height})
+                        for source in (133,160):
+                            rects=page.evaluate('''source => {
+                              stream.close(); busy=true; chart=source===160?'rf':'audio';
+                              latest={channel:'test',spectrum_generation:'test',blanking:false};
+                              lastGeneration='test'; pending=['test',0,1,aggregateBins(Array.from({length:source},(_,i)=>-100+i/2)),source];
+                              lastArrival=performance.now(); nextPaint=0;
+                              const rects=[], old=ctx.rect; ctx.rect=function(...args){rects.push(args); return old.apply(this,args)};
+                              paint(); ctx.rect=old;
+                              return {rects:rects.slice(0,rects.length/2), width:canvas.width, css:canvas.getBoundingClientRect().width};
+                            }''',source)
+                            bars=rects['rects']; self.assertEqual(len(bars),32)
+                            self.assertEqual(rects['width'],rects['css'])
+                            self.assertTrue(all(r[2]==bars[0][2] and r[0]==round(r[0]) for r in bars))
+                            pitch=bars[1][0]-bars[0][0]
+                            self.assertEqual(pitch-bars[0][2],1)
+                            self.assertTrue(all(bars[i+1][0]-bars[i][0]==pitch for i in range(31)))
+                            self.assertLessEqual(abs(bars[0][0]-(rects['width']-bars[-1][0]-bars[-1][2])),1)
+                    grouped=page.evaluate('''() => [133,160].map(n=>{
+                      const result=[];
+                      for(let i=0;i<n;i++){const bins=Array(n).fill(-100);bins[i]=42;const b=aggregateBins(bins);result.push(b.indexOf(42));}
+                      return {result, last:aggregateBins([...Array(n-1).fill(-100),42]).at(-1)};
+                    })''')
+                    for n,g in zip((133,160),grouped):
+                        self.assertEqual(g['last'],42)
+                        self.assertEqual(g['result'],[next(k for k in range(32) if (k*n)//32 <= i < ((k+1)*n)//32) for i in range(n)])
+                    page.reload(); page.get_by_text('Controller online').wait_for()
+                    for width,height in ((800,480),(375,800)):
+                        page.set_viewport_size({'width':width,'height':height})
+                        for threshold in (-48,-119,-11,-130,0):
+                            info=page.evaluate('''value=>{
+                              busy=true; const s=structuredClone(latest); s.config.global_threshold=value; render(s);
+                              const marker=$('threshold-marker').getBoundingClientRect(), label=$('threshold-marker-label').getBoundingClientRect(), track=$('signal-meter').getBoundingClientRect();
+                              return {marker:marker.x+marker.width/2, left:label.left,right:label.right,trackLeft:track.left,trackRight:track.right,text:$('threshold-marker-label').textContent};
+                            }''',threshold)
+                            self.assertGreaterEqual(info['left'],info['trackLeft']-.1)
+                            self.assertLessEqual(info['right'],info['trackRight']+.6)
+                            if threshold==-48: self.assertAlmostEqual((info['left']+info['right'])/2,info['marker'],delta=1)
+                            if threshold < -120: self.assertIn('below scale',info['text'].lower())
+                            if threshold > -10: self.assertIn('above scale',info['text'].lower())
+                        for sel in ('#link','#audio-state','#detail','.meter-head','.meter-scale','.spectrum-axis'):
+                            self.assertGreaterEqual(page.locator(sel).evaluate('(e)=>parseFloat(getComputedStyle(e).fontSize)'),14,sel)
+                        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+                        for sel in ('#threshold-down','#threshold-up'):
+                            self.assertGreaterEqual(page.locator(sel+' .threshold-icon').evaluate('(e)=>parseFloat(getComputedStyle(e).fontSize)'),20)
+                            self.assertEqual(page.locator(sel+' .threshold-caption').inner_text(),'Threshold')
+                    page.goto(base+'/'); page.get_by_text('Controller online').wait_for()
+                    page.set_viewport_size({'width':800,'height':480})
+                    page.evaluate("$('audio-status').textContent='Tap play to listen'")
+                    for selector in ('#audio-row','#audio-status'):
+                        box=page.locator(selector).bounding_box()
+                        self.assertLessEqual(box['y']+box['height'],468,selector)
+                    self.assertGreaterEqual(page.locator('.audio-label').evaluate('(e)=>parseFloat(getComputedStyle(e).fontSize)'),14)
+                    page.goto(base+'/?local=1&fps=1'); page.get_by_text('Controller online').wait_for()
+                    page.set_viewport_size({'width':800,'height':600})
                     page.locator('#presets-menu summary').click()
                     page.get_by_role('button', name='Select NOAA').click()
                     page.wait_for_function("() => latest && latest.channel === 'legacy-0' && !latest.scanning")
@@ -97,6 +154,14 @@ class RuntimeTest(unittest.TestCase):
                     self.assertEqual(json.loads((Path(d)/'state.json').read_text())['global_threshold'],-89)
                     page.get_by_role('button',name='Lower global threshold').click()
                     page.wait_for_function("() => latest.config.global_threshold === -90")
+                    box=page.locator('#threshold-up').bounding_box()
+                    page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
+                    page.mouse.down(); page.wait_for_timeout(800); page.mouse.up()
+                    page.wait_for_timeout(300)
+                    after_hold=page.evaluate('latest.config.global_threshold')
+                    self.assertGreaterEqual(after_hold,-87)
+                    page.wait_for_timeout(400)
+                    self.assertEqual(page.evaluate('latest.config.global_threshold'),after_hold)
                     page.locator('#settings-menu summary').click()
                     page.locator('#setting-dwell').fill('1.2')
                     page.locator('#settings-form button').click()
@@ -113,7 +178,7 @@ class RuntimeTest(unittest.TestCase):
                         lastGeneration=null; lastId=0;
                         receiveFrame(['test',0,1,Array(160).fill(-80)]);
                         await new Promise(r=>setTimeout(r,110));
-                        receiveFrame(['test',0,2,Array.from({length:160},(_,i)=>i%2?-80:-20)]);
+                        receiveFrame(['test',0,2,Array.from({length:160},(_,i)=>i<80?-20:-80)]);
                         await new Promise(r=>setTimeout(r,45));
                         const first=visual.smooth[0], count=paintedCount, distinct=distinctCount;
                         await new Promise(r=>setTimeout(r,90));
