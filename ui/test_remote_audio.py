@@ -17,6 +17,29 @@ class RemoteUI(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.browser.close(); cls.p.stop(); cls.server.shutdown(); cls.server.server_close()
+    def test_fullscreen_is_compact_and_integrated_with_spectrum_controls(self):
+        page=self.browser.new_page(viewport={'width':320,'height':568})
+        self.addCleanup(page.close)
+        page.goto('http://127.0.0.1:%d/' % self.server.server_port, wait_until='domcontentloaded')
+        button=page.locator('#fullscreen-toggle')
+        self.assertTrue(button.evaluate("el => el.closest('.graph-head') !== null"))
+        box=button.bounding_box()
+        self.assertGreaterEqual(box['width'],44)
+        self.assertGreaterEqual(box['height'],44)
+        self.assertLessEqual(box['x']+box['width'],320)
+        switch=page.locator('.chart-switch').bounding_box()
+        self.assertGreaterEqual(box['x']-switch['x']-switch['width'],12)
+        self.assertEqual(page.evaluate('document.documentElement.scrollWidth'),320)
+
+    def test_fullscreen_unsupported_shows_iphone_guidance_without_affecting_audio(self):
+        page=self.browser.new_page(viewport={'width':390,'height':844})
+        self.addCleanup(page.close)
+        page.add_init_script("Object.defineProperty(document, 'fullscreenEnabled', {get: () => false})")
+        page.goto('http://127.0.0.1:%d/' % self.server.server_port, wait_until='domcontentloaded')
+        page.locator('#fullscreen-toggle').click()
+        expect(page.locator('#fullscreen-status')).to_contain_text('Add to Home Screen')
+        self.assertTrue(page.locator('#audio').get_attribute('src').endswith('/api/audio'))
+
     def test_remote_audio_is_below_receiver_and_fullscreen_works(self):
         page=self.browser.new_page(viewport={'width':800,'height':600})
         self.addCleanup(page.close); page.set_default_timeout(2000)

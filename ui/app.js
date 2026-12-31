@@ -267,8 +267,7 @@ if(new URLSearchParams(location.search).get('local')==='1')$('audio-row').hidden
  a.addEventListener('playing',()=>{$('audio-status').textContent=''});
  a.play().catch(e=>{$('audio-status').textContent=e.name==='NotAllowedError'?'Tap play to listen':'Audio could not start; press play to retry'});
  fullscreen.hidden=false;
- fullscreen.disabled=!document.fullscreenEnabled || !document.documentElement.requestFullscreen;
- fullscreen.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch(e){$('audio-status').textContent='Fullscreen unavailable in this browser'}};
- document.addEventListener('fullscreenchange',()=>{const active=!!document.fullscreenElement;fullscreen.setAttribute('aria-pressed',String(active));fullscreen.textContent=active?'Exit fullscreen':'Fullscreen'});
+ fullscreen.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.fullscreenEnabled && document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else $('fullscreen-status').textContent='Fullscreen unavailable. On iPhone, use Share → Add to Home Screen for an app-like view.'}catch(e){$('fullscreen-status').textContent='Fullscreen unavailable. On iPhone, use Share → Add to Home Screen for an app-like view.'}};
+ document.addEventListener('fullscreenchange',()=>{const active=!!document.fullscreenElement, label=active?'Exit fullscreen':'Enter fullscreen';fullscreen.setAttribute('aria-pressed',String(active));fullscreen.setAttribute('aria-label',label);fullscreen.title=label;$('fullscreen-status').textContent=''});
 }
 poll();setInterval(poll,250);

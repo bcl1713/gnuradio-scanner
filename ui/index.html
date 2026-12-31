@@ -218,7 +218,12 @@ button:disabled { opacity:.4; pointer-events:none; }
  .threshold-actions, .actions { height:68px; flex:none; }
  .threshold-actions button, .actions button { height:100%; }
 }
-#fullscreen-toggle { min-height:44px; }
+#fullscreen-toggle { flex:none; width:48px; height:48px; min-height:48px; padding:0; display:inline-flex; align-items:center; justify-content:center; color:var(--text-muted); background:var(--bg-elevated); }
+#fullscreen-toggle svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+#fullscreen-toggle[aria-pressed="false"] .fullscreen-exit, #fullscreen-toggle[aria-pressed="true"] .fullscreen-enter { display:none; }
+.graph-head { gap:12px; }
+#fullscreen-status:empty { display:none; }
+@media(max-width:550px) { #link { width:auto; flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; } #audio-state { width:auto; flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; } }
 #fullscreen-toggle[hidden], .audio-row[hidden] { display:none; }
 .audio-row { flex-wrap:wrap; }
 .audio-row #audio-status { flex-basis:100%; }
@@ -232,8 +237,8 @@ button:disabled { opacity:.4; pointer-events:none; }
 <div class="threshold-actions"><button id="threshold-down" aria-label="Lower global threshold by 1 dB" disabled><span class="threshold-icon" aria-hidden="true">− 1 dB</span><span class="threshold-caption">Threshold</span></button><button id="threshold-up" aria-label="Raise global threshold by 1 dB" disabled><span class="threshold-icon" aria-hidden="true">+ 1 dB</span><span class="threshold-caption">Threshold</span></button></div>
 <div class="actions"><button id="scan" disabled>Scan</button><button id="hold" disabled>Hold</button><button id="skip" disabled>Skip</button></div></div>
 <section class="graph" aria-label="Receiver spectrum">
-<div class="graph-head"><div class="chart-switch" role="group" aria-label="Spectrum"><button id="chart-audio" class="active" aria-pressed="true">Audio</button><button id="chart-rf" aria-pressed="false">RF</button></div><span id="fps" hidden></span></div>
+<div class="graph-head"><div class="chart-switch" role="group" aria-label="Spectrum"><button id="chart-audio" class="active" aria-pressed="true">Audio</button><button id="chart-rf" aria-pressed="false">RF</button></div><span id="fps" hidden></span><button id="fullscreen-toggle" type="button" hidden aria-pressed="false" aria-label="Enter fullscreen" title="Enter fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fullscreen-enter" d="M8 3H5a2 2 0 0 0-2 2v3 M16 3h3a2 2 0 0 1 2 2v3 M21 16v3a2 2 0 0 1-2 2h-3 M8 21H5a2 2 0 0 1-2-2v-3"/><path class="fullscreen-exit" d="M8 3v3a2 2 0 0 1-2 2H3 M16 3v3a2 2 0 0 0 2 2h3 M21 16h-3a2 2 0 0 0-2 2v3 M3 16h3a2 2 0 0 1 2 2v3"/></svg></button></div>
 <div class="spectrum-plot"><canvas id="audio-spectrum" width="480" height="160" role="img" aria-label="Audio spectrum, adaptive dBFS"></canvas></div>
-<div class="spectrum-axis"><span>300 Hz</span><span>1.1k</span><span>1.85k</span><span>2.6k</span><span>3.4 kHz</span></div>
+<div class="spectrum-axis"><span>300 Hz</span><span>1.1k</span><span>1.85k</span><span>2.6k</span><span>3.4 kHz</span></div><small id="fullscreen-status" role="status"></small>
 </section>
-<div class="audio-row" id="audio-row"><p class="eyebrow audio-label">External audio stream</p><audio id="audio" controls playsinline preload="none">Audio playback is unavailable in this browser.</audio><button id="fullscreen-toggle" type="button" hidden aria-pressed="false">Fullscreen</button><small id="audio-status" role="status"></small></div><div id="error" role="status"></div></main><script src="/controller-adapter.js"></script><script src="/app.js"></script></body></html>
+<div class="audio-row" id="audio-row"><p class="eyebrow audio-label">External audio stream</p><audio id="audio" controls playsinline preload="none">Audio playback is unavailable in this browser.</audio><small id="audio-status" role="status"></small></div><div id="error" role="status"></div></main><script src="/controller-adapter.js"></script><script src="/app.js"></script></body></html>
