@@ -1,0 +1,16 @@
+[Unit]
+Description=Jeep SDR GNU Radio receiver and source
+Wants=jeep-icecast.service
+After=jeep-icecast.service
+StartLimitIntervalSec=0
+
+[Service]
+UMask=0077
+ExecStart=/usr/bin/python3 %h/.local/share/jeep-sdr/gnuradio/noaa_stream.py
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+KillMode=control-group
+
+[Install]
+WantedBy=default.target

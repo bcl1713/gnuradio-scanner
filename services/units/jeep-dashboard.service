@@ -1,0 +1,14 @@
+[Unit]
+Description=Jeep SDR scanner dashboard
+After=jeep-gnuradio.service network-online.target
+Wants=jeep-gnuradio.service network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+UMask=0077
+ExecStart=/usr/bin/python3 %h/.local/share/jeep-sdr/gnuradio/controller/runtime.py --state %h/.local/share/jeep-sdr/gnuradio/scanner-state.json --legacy %h/.local/share/jeep-sdr/dashboard/presets.json --ui %h/.local/share/jeep-sdr/gnuradio/ui --bind 10.10.10.104
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

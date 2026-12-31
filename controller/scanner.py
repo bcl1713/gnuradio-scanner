@@ -1,0 +1,163 @@
+import copy
+import json
+import math
+import os
+import tempfile
+import threading
+import time
+import uuid
+
+class Detector:
+    def __init__(self, minimum, hang):
+        self.minimum, self.hang = minimum, hang
+        self.opened = self.last = None
+
+    def update(self, now, above):
+        if above:
+            if self.opened is None: self.opened = now
+            self.last = now
+            return True
+        if self.opened is None: return False
+        if now - self.opened < self.minimum or now - self.last < self.hang: return True
+        self.opened = self.last = None
+        return False
+
+def validate(c):
+    if not isinstance(c, dict) or set(c) != {'channels','mode_thresholds','banks','hang','min_hold','dwell','blank'}: raise ValueError('invalid config fields')
+    def number(x, low, high): return type(x) in (int,float) and math.isfinite(x) and low <= x <= high
+    if not all(number(c[k],a,b) for k,a,b in [('hang',0,3600),('min_hold',0,86400),('dwell',.05,60),('blank',.2,5)]): raise ValueError('invalid timing')
+    if not isinstance(c['mode_thresholds'],dict) or set(c['mode_thresholds']) != {'FM','AM'} or not all(number(x,-160,0) for x in c['mode_thresholds'].values()): raise ValueError('invalid mode thresholds')
+    if not isinstance(c['banks'],list) or len(set(c['banks'])) != len(c['banks']) or not all(isinstance(x,str) and x for x in c['banks']): raise ValueError('invalid banks')
+    if not isinstance(c['channels'],list): raise ValueError('invalid channels')
+    ids=set()
+    for ch in c['channels']:
+        if not isinstance(ch,dict) or not {'id','frequency','mode','bank','lockout'} <= ch.keys() or set(ch)-{'id','frequency','mode','bank','lockout','threshold','label'}: raise ValueError('invalid channel')
+        if not isinstance(ch['id'],str) or not ch['id'] or ch['id'] in ids or not isinstance(ch['bank'],str) or not ch['bank'] or ch['mode'] not in ('FM','AM') or type(ch['frequency']) is not int or not 24000000 <= ch['frequency'] <= 1700000000 or type(ch['lockout']) is not bool: raise ValueError('invalid channel fields')
+        if 'threshold' in ch and not number(ch['threshold'],-160,0): raise ValueError('invalid channel threshold')
+        if 'label' in ch and not isinstance(ch['label'],str): raise ValueError('invalid label')
+        ids.add(ch['id'])
+    return copy.deepcopy(c)
+
+def migrate_legacy(presets):
+    if not isinstance(presets,list): raise ValueError('legacy presets must be a list')
+    channels=[]
+    for i,p in enumerate(presets):
+        if not isinstance(p,dict) or set(p)!={'name','frequency','mode','scan'} or type(p['scan']) is not bool or not isinstance(p['name'],str):
+            raise ValueError('invalid legacy preset')
+        channels.append({'id':f'legacy-{i}', 'label':p['name'], 'frequency':p['frequency'], 'mode':p['mode'], 'bank':'Legacy', 'lockout':not p['scan']})
+    return validate({'channels':channels,'mode_thresholds':{'FM':-85,'AM':-90},'banks':['Legacy'], 'hang':2,'min_hold':60,'dwell':.5,'blank':.25})
+
+class Controller:
+    """Single lock serializes receiver calls, ticks, status, and mutations."""
+    def __init__(self, receiver, path, config=None, clock=time.monotonic):
+        self.lock=threading.RLock(); self.receiver=receiver; self.path=os.fspath(path); self.clock=clock
+        if os.path.exists(self.path):
+            with open(self.path, encoding='utf8') as f: config=json.load(f)
+        self.config=validate(config); self.revision=uuid.uuid4().hex
+        self.scanning=False; self.index=None; self.error=None; self.signal=None; self.signal_at=None; self.detector=None; self.ready=0; self.entered=0
+        try:
+            with open(self.path+'.selection', encoding='utf8') as f: saved=json.load(f)
+            ch=next((ch for ch in self.config['channels'] if all(saved.get(k)==ch.get(k) for k in ('id','frequency','mode'))),None)
+            if ch is not None: self.select(ch['id'],self.revision)
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        except Exception as e:
+            self._fail(e)
+    def _save_selection(self, ch):
+        path=self.path+'.selection'
+        if ch is None:
+            try: os.unlink(path)
+            except FileNotFoundError: pass
+            return
+        directory=os.path.dirname(os.path.abspath(path)); os.makedirs(directory,exist_ok=True)
+        fd,temp=tempfile.mkstemp(prefix='.selection-',dir=directory)
+        try:
+            with os.fdopen(fd,'w',encoding='utf8') as f:
+                json.dump({k:ch[k] for k in ('id','frequency','mode')},f); f.flush(); os.fsync(f.fileno())
+            os.replace(temp,path)
+        finally:
+            if os.path.exists(temp): os.unlink(temp)
+    def eligible(self):
+        return [i for i,c in enumerate(self.config['channels']) if not c['lockout'] and c['bank'] in self.config['banks']]
+    def status(self):
+        with self.lock:
+            signal=self.signal if self.signal_at is not None and self.clock()-self.signal_at < .2 else None
+            return {'scanning':self.scanning,'channel':None if self.index is None else self.config['channels'][self.index]['id'], 'signal':signal,'signal_hold':bool(self.detector and self.detector.opened is not None),'blanking':self.index is not None and self.clock()<self.ready,'revision':self.revision,'config':copy.deepcopy(self.config),'error':self.error}
+    def configure(self, config, revision):
+        with self.lock:
+            if revision != self.revision: raise ValueError('stale revision')
+            new=validate(config)
+            self._save_selection(None)
+            was_scanning=self.scanning
+            directory=os.path.dirname(os.path.abspath(self.path)); os.makedirs(directory,exist_ok=True)
+            fd, temp=tempfile.mkstemp(prefix='.scanner-',dir=directory)
+            try:
+                with os.fdopen(fd,'w',encoding='utf8') as f:
+                    json.dump(new,f,allow_nan=False); f.flush(); os.fsync(f.fileno())
+                os.replace(temp,self.path)
+            finally:
+                if os.path.exists(temp): os.unlink(temp)
+            self.config=new; self.index=None; self.detector=None; self.signal=None; self.revision=uuid.uuid4().hex
+            self.scanning=was_scanning and bool(self.eligible())
+            if was_scanning and not self.scanning: self.error='no enabled channels in active banks'
+    def _advance(self):
+        indices=self.eligible()
+        if not indices: raise ValueError('no enabled channels in active banks')
+        nxt=next((i for i in indices if self.index is None or i>self.index),indices[0])
+        ch=self.config['channels'][nxt]; threshold=ch.get('threshold',self.config['mode_thresholds'][ch['mode']])
+        self.index=None; self.signal=None; self.detector=None
+        self.receiver.tune(copy.deepcopy(ch),threshold)
+        self.index=nxt; self.entered=self.clock(); self.ready=self.entered+self.config['blank']; self.detector=Detector(self.config['min_hold'],self.config['hang'])
+    def select(self, channel_id, revision):
+        with self.lock:
+            if revision != self.revision: raise ValueError('stale revision')
+            index=next((i for i,ch in enumerate(self.config['channels']) if ch['id']==channel_id),None)
+            if index is None: raise ValueError('unknown channel')
+            ch=self.config['channels'][index]
+            threshold=ch.get('threshold',self.config['mode_thresholds'][ch['mode']])
+            self.scanning=False; self.index=None; self.signal=None; self.detector=None
+            try:
+                self._save_selection(None)
+                self.receiver.tune(copy.deepcopy(ch),threshold)
+                self._save_selection(ch)
+            except Exception as e:
+                self._fail(e); raise
+            self.index=index; self.entered=self.clock(); self.ready=self.entered+self.config['blank']; self.error=None
+
+    def action(self, action, revision=None):
+        with self.lock:
+            if revision is not None and revision != self.revision: raise ValueError('stale revision')
+            if action=='hold':
+                self._save_selection(None if self.index is None else self.config['channels'][self.index])
+                self.scanning=False; self.detector=None; return
+            if action=='scan':
+                if not self.eligible(): raise ValueError('no enabled channels in active banks')
+                self._save_selection(None)
+                self.scanning=True; self.index=None; self.signal=None; self.detector=None; self.error=None; return
+            if action=='skip':
+                if not self.scanning: raise ValueError('skip requires scanning')
+                try: self._advance()
+                except Exception as e: self._fail(e); raise
+                return
+            raise ValueError('unknown action')
+    def _fail(self,e):
+        self.scanning=False; self.signal=None; self.detector=None; self.index=None; self.error=str(e)
+    def tick(self):
+        with self.lock:
+            if not self.scanning and self.index is None: return
+            try:
+                if self.index is None: self._advance(); return
+                now=self.clock()
+                if now<self.ready: return
+                value=self.receiver.power()
+                if value is None:
+                    if self.scanning: self.signal=None
+                    return
+                if type(value) not in (int,float) or not math.isfinite(value): raise ValueError('invalid power')
+                self.signal=value; self.signal_at=self.clock()
+                if not self.scanning: return
+                ch=self.config['channels'][self.index]
+                threshold=ch.get('threshold',self.config['mode_thresholds'][ch['mode']])
+                held=self.detector.update(now,value>=threshold)
+                if not held and now-self.entered>=self.config['dwell']: self._advance()
+            except Exception as e: self._fail(e)

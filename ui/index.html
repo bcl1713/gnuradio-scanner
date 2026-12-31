@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jeep Scanner</title>
+<style>
+/* Nocturne token snapshot from bcl1713/design-system web/theme.css. */
+:root {
+  color-scheme: dark;
+  --bg-canvas: #181926; --bg-surface: #212333; --bg-elevated: #2a2d42; /* lint-tokens:allow - token snapshot */
+  --border-subtle: #343852; --text-primary: #cdd6f4; --text-muted: #939ab7; /* lint-tokens:allow - token snapshot */
+  --accent-primary: #7aa2f7; --accent-secondary: #bb9af7; /* lint-tokens:allow - token snapshot */
+  --status-ok: #9ece6a; --status-warn: #e0af68; --status-err: #f7768e; /* lint-tokens:allow - token snapshot */
+  --radius-control: 0.375rem; --radius-card: 0.625rem;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: #eff1f5; --bg-surface: #ffffff; --bg-elevated: #e6e9ef; /* lint-tokens:allow - token snapshot */
+  --border-subtle: #ccd0da; --text-primary: #2c2e3e; --text-muted: #5c5f77; /* lint-tokens:allow - token snapshot */
+  --accent-primary: #145abb; --accent-secondary: #7847bd; /* lint-tokens:allow - token snapshot */
+  --status-ok: #2f741f; --status-warn: #8e5b13; --status-err: #c80e36; /* lint-tokens:allow - token snapshot */
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 850px; padding: 12px; background: var(--bg-canvas); color: var(--text-primary); font: 16px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+header { min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+h1 { margin: 0; font-size: 1.125rem; letter-spacing: .02em; white-space:nowrap; }
+.badge { flex: none; padding: 4px 10px; border: 1px solid var(--border-subtle); border-radius: 9999px; color: var(--text-muted); font-size: .75rem; }
+.badge.online { color: var(--status-ok); }
+.badge.offline { color: var(--status-err); }
+#now { margin: 8px 0 12px; padding: 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); }
+.eyebrow { margin: 0 0 4px; color: var(--text-muted); font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+#name { font-size: 1.2rem; font-weight: 700; overflow-wrap: anywhere; }
+#detail { margin-top: 3px; color: var(--text-muted); font: .8125rem/1.5 "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; overflow-wrap: anywhere; }
+#tuned-frequency { font: 700 1.4rem/1.2 "JetBrains Mono", ui-monospace, monospace; }
+.meter-head { display:flex; justify-content:space-between; gap:12px; margin-top:6px; font-size:.75rem; }
+.meter-track { height:12px; position:relative; background:var(--bg-elevated); border-radius:var(--radius-control); }
+#signal-fill { height:100%; width:0; background:var(--accent-primary); border-radius:var(--radius-control); }
+#threshold-marker { position:absolute; top:-3px; height:18px; width:2px; background:var(--text-primary); transform:translateX(-50%); }
+.meter-scale { display:flex; justify-content:space-between; color:var(--text-muted); font-size:.7rem; }
+.threshold-label { margin:0 0 4px; }
+.threshold-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-bottom:12px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 12px; }
+button { min-height: 48px; min-width: 48px; padding: 8px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-elevated); color: var(--text-primary); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+button:hover { border-color: var(--accent-primary); }
+button:disabled { opacity: .55; cursor: not-allowed; }
+button:focus-visible, audio:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.actions button { flex: 1 1 100px; }
+button.active { border-color: var(--accent-primary); background: var(--accent-primary); color: var(--bg-canvas); }
+#presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+#presets button { min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+small { display: block; overflow: hidden; text-overflow: ellipsis; font: .75rem/1.4 "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; color: var(--text-muted); }
+button.active small { color: inherit; }
+.audio-label { margin: 12px 0 4px; }
+audio { display: block; width: 100%; height: 48px; }
+#error { margin-top: 8px; color: var(--status-err); overflow-wrap: anywhere; }
+#error:empty { display: none; }
+.topline { display:flex; align-items:center; gap:12px; }
+details { position:relative; }
+summary { min-height:48px; display:flex; align-items:center; cursor:pointer; list-style:none; padding:8px 12px; border:1px solid var(--border-subtle); border-radius:var(--radius-control); background:var(--bg-elevated); font-weight:600; white-space:nowrap; }
+summary::-webkit-details-marker { display:none; }
+summary:focus-visible { outline:2px solid var(--accent-primary); outline-offset:2px; }
+.preset-panel { position:absolute; z-index:2; right:0; top:calc(100% + 8px); width:min(360px, calc(100vw - 24px)); max-height:70vh; overflow:auto; padding:12px; border:1px solid var(--border-subtle); border-radius:var(--radius-card); background:var(--bg-surface); }
+.settings-panel { max-height:calc(100vh - 70px); }
+.settings-panel form { display:grid; gap:8px; margin-bottom:16px; }
+.settings-panel label { display:grid; gap:4px; font-size:.875rem; }
+.settings-panel input:not([type=checkbox]), .settings-panel select { width:100%; min-height:44px; padding:8px; color:var(--text-primary); background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:var(--radius-control); font:inherit; }
+.settings-panel .check { display:flex; align-items:center; gap:12px; }
+.settings-panel input[type=checkbox] { width:24px; height:24px; }
+.settings-panel h2 { font-size:1rem; margin:12px 0; }
+.remove-row { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
+.remove-row span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#settings-message { color:var(--status-err); overflow-wrap:anywhere; }
+.graphs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-bottom:12px; }
+.graph { min-width:0; padding:12px; border:1px solid var(--border-subtle); border-radius:var(--radius-card); background:var(--bg-surface); }
+.graph-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+.graph canvas { display:block; width:100%; height:220px; }
+.spectrum-plot { margin-top:6px; border:1px solid var(--border-subtle); border-radius:var(--radius-control); overflow:hidden; background-color:var(--bg-canvas); background-image:linear-gradient(to right, var(--border-subtle) 1px, transparent 1px),linear-gradient(to bottom, var(--border-subtle) 1px, transparent 1px); background-size:25% 100%,100% 25%; }
+.spectrum-axis { display:flex; justify-content:space-between; margin-top:4px; color:var(--text-muted); font: .7rem/1.2 "JetBrains Mono", ui-monospace, monospace; }
+#rf-spectrum.updating { opacity:.35; }
+.graph-message { margin:6px 0 0; color:var(--text-muted); font-size:.75rem; }
+.waterfall { height:70px; display:flex; align-items:center; justify-content:center; border:1px dashed var(--border-subtle); border-radius:var(--radius-control); color:var(--text-muted); text-align:center; font-size:.8rem; }
+.audio-row { display:flex; align-items:center; gap:12px; }
+.audio-row audio { flex:1; min-width:0; }
+[hidden] { display:none !important; }
+@media (max-width:550px) { header,.topline { gap:6px; } h1 { font-size:.75rem; } .badge { padding:4px 6px; } summary { padding:8px; font-size:.875rem; } .graphs { grid-template-columns:1fr; } .graph canvas { height:150px; } .audio-row { display:block; } }
+@media (max-width:400px) { h1 { font-size:.65rem; } .topline { gap:4px; } .badge { font-size:.65rem; padding:4px; } summary { padding:6px; font-size:.75rem; } }
+@media (max-width:350px) { h1 { font-size:.65rem; } .badge { font-size:.65rem; } }
+@media (min-width:551px) and (min-height:521px) and (max-height:650px) { body { padding:8px 12px; } header { min-height:32px; } #now { margin:4px 0 8px; padding:8px 12px; } .actions,.threshold-actions { margin-bottom:8px; } .graph { padding:8px 12px; } .graph canvas { height:120px; } }
+@media (min-width:551px) and (max-height:520px) { body { font-size:14px; padding:8px 12px; } header { min-height:32px; } #now { margin:4px 0 8px; padding:8px 12px; } .actions { margin-bottom:8px; } button { min-height:44px; } .graph { padding:8px 12px; } .graph canvas { height:48px; } .graphs { margin-bottom:4px; } .audio-label { margin:0; } }
+.bank-label,.threshold-controls label { display:grid; gap:4px; font-size:.875rem; }
+.bank-label { margin-bottom:12px; }
+.bank-label select,.threshold-controls select,.threshold-controls input { width:100%; min-height:48px; padding:8px; color:var(--text-primary); background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:var(--radius-control); font:inherit; }
+.threshold-controls { display:grid; grid-template-columns:1fr 1fr auto; gap:12px; align-items:end; margin-bottom:12px; }
+@media(max-width:550px){.threshold-controls {grid-template-columns:1fr 1fr;} .threshold-controls button {grid-column:1/-1;}}
+/* Compact scanner hierarchy, based on Nocturne's card and button components. */
+#state { font-weight:700; font-size:1.05rem; color:var(--accent-primary); }
+#state.failure { color:var(--status-err); }
+#progress, #recent { color:var(--text-muted); font-size:.8rem; margin:4px 0; }
+#presets { display:block; }
+.remove-row { padding:6px 0; border-bottom:1px solid var(--border-subtle); }
+#banks { display:flex; flex-wrap:wrap; gap:12px; }
+#banks label { display:flex; align-items:center; min-height:44px; gap:8px; }
+#banks input { width:24px; height:24px; }
+.library { margin:12px 0; }
+.library-body { padding:12px; border:1px solid var(--border-subtle); border-radius:var(--radius-card); background:var(--bg-surface); }
+.library h2 { font-size:1rem; }
+#settings-menu .preset-panel { position:fixed; right:12px; top:62px; }
+@media(max-width:550px) { .remove-row { flex-wrap:wrap; } .remove-row span { flex-basis:100%; } .remove-row button { flex:1; } }
+</style>
+</head>
+<body><header><h1>JEEP / SCANNER</h1><div class="topline"><span class="badge" id="link" role="status">Connecting</span><details id="settings-menu"><summary>Settings</summary><div class="preset-panel settings-panel">
+<h2>Scan settings</h2><form id="settings-form"><label>Dwell (seconds)<input id="setting-dwell" type="number" min="0.05" max="60" step="any" required></label><label>Minimum signal hold (seconds)<input id="setting-min-hold" type="number" min="0" max="86400" step="any" required></label><label>Signal hang (seconds)<input id="setting-hang" type="number" min="0" max="3600" step="any" required></label><label>Blanking (seconds)<input id="setting-blank" type="number" min="0.2" max="5" step="any" required></label><button type="submit">Save settings</button></form>
+<h2>Edit / add preset</h2><form id="preset-form"><label>Name<input id="preset-name" required></label><label>Frequency (MHz)<input id="preset-frequency" type="number" min="24" max="1700" step="0.000001" required></label><label>Mode<select id="preset-mode"><option>AM</option><option>FM</option></select></label><label>Bank<input id="preset-bank" required></label><label class="check"><input id="preset-lockout" type="checkbox"> Locked out of scan</label><button id="save-preset" type="submit">Add preset</button><button id="cancel-edit" type="button">New preset</button></form><div id="settings-message" role="status"></div></div></details></div></header>
+<main><section id="now" aria-label="Current receiver status"><div id="state" role="status">Connecting</div><div id="name">No preset confirmed</div><div id="tuned-frequency">—</div><div id="detail">Waiting for controller</div><div id="progress">Scan position unavailable</div><div id="recent">Recently observed: unavailable</div><div class="meter-head"><span>Live power · uncalibrated</span><span id="signal-value">Unavailable</span></div><div id="signal-meter" class="meter-track" role="img" aria-label="Signal unavailable"><div id="signal-fill"></div><div id="threshold-marker" hidden></div></div><div class="meter-scale"><span>−160 dBFS</span><span>Threshold marker</span><span>0 dBFS</span></div></section>
+<div class="actions"><button id="scan" disabled>Scan</button><button id="hold" disabled>Hold</button><button id="skip" disabled>Skip</button></div>
+<details class="library"><summary>Presets &amp; scan setup</summary><div class="library-body"><h2>Enabled scan banks</h2><div id="banks"></div><p class="graph-message">Select a preset to tune and hold it.</p><div class="actions"><button id="lockout" disabled>Lock out current preset</button></div>
+<form id="threshold-form" class="threshold-controls"><label>Threshold scope<select id="threshold-scope"><option value="mode">Current mode</option><option value="preset">Current preset</option></select></label><label>Threshold (dBFS)<input id="threshold-value" type="number" min="-160" max="0" step="any" required placeholder="e.g. -80"></label><button id="threshold-set" type="submit" disabled>Set threshold</button></form>
+<h2>Presets</h2><div id="presets"></div></div></details>
+<section class="graph" aria-label="Spectrum status"><p class="eyebrow">Spectrum</p><p class="graph-message">RF and audio spectra unavailable · no compatible feed connected.</p></section>
+<div class="audio-row" id="audio-row"><p class="eyebrow audio-label">External audio stream</p><audio id="audio" controls playsinline preload="none">Audio playback is unavailable in this browser.</audio></div><small id="audio-status" role="status"></small><div id="error" role="status"></div></main><script src="/controller-adapter.js"></script><script src="/app.js"></script></body></html>

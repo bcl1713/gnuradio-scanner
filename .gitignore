@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.env
+*.log
+scanner-state.json
+presets.json
+*.settings.json
+source-secret
+icecast.xml

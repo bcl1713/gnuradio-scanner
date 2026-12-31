@@ -1,0 +1,16 @@
+[Unit]
+Description=Jeep SDR Icecast
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+UMask=0077
+ExecStartPre=/usr/bin/python3 %h/.local/share/jeep-sdr/gnuradio/readiness.py address 10.10.10.104 --timeout 120
+ExecStart=/usr/bin/icecast2 -c %h/.local/share/jeep-sdr/icecast.xml
+Restart=always
+RestartSec=5
+TimeoutStartSec=130
+
+[Install]
+WantedBy=default.target
