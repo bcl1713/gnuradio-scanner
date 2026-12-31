@@ -12,7 +12,7 @@ function clearSample(){
  $('signal-fill').style.width='0%';
  $('signal-meter').setAttribute('aria-label','Power unavailable');
 }
-const pos=n=>Math.max(0,Math.min(100,(n+160)/160*100));
+const pos=n=>Math.max(0,Math.min(100,(n+120)/110*100));
 function updateSample(s,c,threshold){
  if(s.error || !c || !Number.isFinite(c.frequency) || s.revision!==sampleRevision)clearSample();
  if(s.error || !c || !Number.isFinite(c.frequency) || s.blanking!==false || !Number.isFinite(s.signal))return;
