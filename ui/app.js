@@ -1,6 +1,30 @@
 'use strict';
 const $=id=>document.getElementById(id);
 let latest=null, busy=false, polling=false, generation=0, editing=null, editRevision=null, settingsRevision=null, recent=[], lastObserved=null, listKey=null;
+let thresholdWorking=false, thresholdQueue=[], thresholdPointers=new Map();
+function stopThresholdPress(pointerId){
+ const stop=id=>{clearTimeout(thresholdPointers.get(id));thresholdPointers.delete(id)};
+ if(pointerId===undefined)for(const id of thresholdPointers.keys())stop(id);else stop(pointerId);
+}
+function queueThreshold(delta){
+ if(!latest||(!thresholdWorking&&busy))return;
+ thresholdQueue.push(delta);drainThreshold();
+}
+async function drainThreshold(){
+ if(thresholdWorking)return;
+ thresholdWorking=true;
+ try{
+  while(thresholdQueue.length&&latest){
+   const delta=thresholdQueue.shift(), threshold=controllerAdapter.view(latest).threshold;
+   if(!Number.isFinite(threshold)){thresholdQueue=[];stopThresholdPress();break}
+   const next=Math.max(-160,Math.min(0,threshold+delta));
+   if(next===threshold)continue;
+   if(!await request({method:'POST',path:'/api/threshold',body:{threshold:next,revision:latest.revision}})){
+    thresholdQueue=[];stopThresholdPress();break;
+   }
+  }
+ }finally{if(!latest)thresholdQueue=[];thresholdWorking=false;if(latest)render(latest)}
+}
 const db=v=>Number.isFinite(v)?v.toFixed(1)+' dBFS':'Unavailable';
 // Presentation only: never put a retained reading back into controller status.
 let sampleTimer, sampleRevision;
@@ -156,7 +180,7 @@ function render(s){
  $('recent').textContent=recent.length?'Recently observed (sampled): '+recent.join(' · '):'Recently observed: unavailable';
  $('threshold-marker').hidden=$('threshold-marker-label').hidden=!Number.isFinite(v.threshold);
  if(!$('threshold-marker').hidden){const at=pos(v.threshold)+'%';$('threshold-marker').style.left=at;$('threshold-marker-label').style.left=at;$('threshold-marker-label').style.setProperty('--p',at);$('threshold-marker-label').textContent='Threshold '+db(v.threshold)}
- for(const id of ['scan','hold'])$(id).disabled=busy;for(const [id,limit] of [['threshold-down',-160],['threshold-up',0]])$(id).disabled=busy||!Number.isFinite(v.threshold)||v.threshold===limit;document.querySelectorAll('#settings-menu button[type=submit],#presets-menu form button,#presets-menu form input,#presets-menu form select').forEach(x=>x.disabled=busy);$('skip').disabled=busy||!s.scanning;
+ for(const id of ['scan','hold'])$(id).disabled=busy;for(const [id,limit] of [['threshold-down',-160],['threshold-up',0]])$(id).disabled=(busy&&!thresholdWorking)||!Number.isFinite(v.threshold)||(!thresholdWorking&&v.threshold===limit);document.querySelectorAll('#settings-menu button[type=submit],#presets-menu form button,#presets-menu form input,#presets-menu form select').forEach(x=>x.disabled=busy);$('skip').disabled=busy||!s.scanning;
  $('scan').className=s.scanning&&!s.error?'active':'';$('hold').className=!s.scanning&&!s.error&&c?'active':'';
  const key=s.revision+':'+busy;
  if(listKey!==key){listKey=key;
@@ -170,11 +194,23 @@ function render(s){
  if(s.error)$('error').textContent=s.error;
 }
 function offline(message){drawSpectrum(null);latest=null;lastObserved=null;listKey=null;$('state').textContent='Controller unavailable';$('state').className='failure';$('detail').textContent='Threshold unavailable';$('progress').textContent='Scan position unavailable';$('recent').hidden=true;$('recent').textContent='Recently observed: unavailable';$('link').textContent='Controller offline';$('link').className='badge offline';$('name').textContent='Controller status unavailable';$('tuned-frequency').textContent='—';clearSample();$('threshold-marker').hidden=$('threshold-marker-label').hidden=true;$('scan').className=$('hold').className='';$('error').textContent=message;document.querySelectorAll('main button, #presets-menu button, #presets-menu input, #settings-menu button[type=submit]').forEach(x=>x.disabled=true)}
-async function request(req,settings=false){if(busy||!latest)return false;busy=true;generation++;render(latest);const target=settings?$(settings==='scan'?'scan-settings-message':'settings-message'):$('error');target.textContent='';try{const r=await fetch(req.path,{method:req.method,headers:{'Content-Type':'application/json'},body:JSON.stringify(req.body)});const data=await r.json();if(!r.ok){if(r.status===409){target.textContent='Revision conflict: changes were not saved. Reload the form and retry.';await refresh();return false}throw Error(data.error||'Request failed')}render(data);target.textContent=settings?'Saved by controller':'';return true}catch(e){clearSample();target.textContent=e.message;return false}finally{busy=false;if(latest)render(latest)}}
+async function request(req,settings=false){if(busy||!latest)return false;busy=true;generation++;render(latest);const target=settings?$(settings==='scan'?'scan-settings-message':'settings-message'):$('error');target.textContent='';try{const r=await fetch(req.path,{method:req.method,headers:{'Content-Type':'application/json'},body:JSON.stringify(req.body),...(req.path==='/api/threshold'?{signal:AbortSignal.timeout(5000)}:{})});const data=await r.json();if(!r.ok){if(r.status===409){target.textContent='Revision conflict: changes were not saved. Reload the form and retry.';await refresh();return false}throw Error(data.error||'Request failed')}render(data);target.textContent=settings?'Saved by controller':'';return true}catch(e){clearSample();target.textContent=req.path==='/api/threshold'?'Threshold request failed; outcome may be unknown. Check controller status before retrying.':e.message;return false}finally{busy=false;if(latest)render(latest)}}
 async function refresh(){const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(1500)});if(!r.ok)throw Error('Status unavailable');const s=await r.json();controllerAdapter.view(s);render(s)}
 async function poll(){if(polling||busy)return;polling=true;const g=generation;try{const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(1500)});if(!r.ok)throw Error('Status unavailable');const s=await r.json();controllerAdapter.view(s);if(!busy&&g===generation)render(s)}catch(e){if(!busy&&g===generation)offline(e.message)}finally{polling=false}}
 function mutate(fn,revision,settings=false){if(!latest)return;const s=revision?{...latest,revision}:latest;return request(controllerAdapter.edit(s,fn),settings)}
-for(const [id,delta] of [['threshold-down',-1],['threshold-up',1]])$(id).onclick=()=>{if(!latest)return;const {threshold}=controllerAdapter.view(latest);if(Number.isFinite(threshold))request({method:'POST',path:'/api/threshold',body:{threshold:Math.max(-160,Math.min(0,threshold+delta)),revision:latest.revision}})};
+for(const [id,delta] of [['threshold-down',-1],['threshold-up',1]]){
+ const button=$(id);
+ button.addEventListener('pointerdown',e=>{
+  if(e.button!==0||thresholdPointers.has(e.pointerId)||button.disabled)return;
+  e.preventDefault();button.setPointerCapture(e.pointerId);
+  const repeat=()=>{if(!thresholdPointers.has(e.pointerId))return;queueThreshold(delta);thresholdPointers.set(e.pointerId,setTimeout(repeat,150))};
+  thresholdPointers.set(e.pointerId,setTimeout(repeat,400));queueThreshold(delta);
+ });
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(event,e=>stopThresholdPress(e.pointerId));
+ button.addEventListener('click',e=>{if(e.detail===0)queueThreshold(delta)});
+}
+window.addEventListener('blur',()=>stopThresholdPress());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopThresholdPress()});
 for(const name of ['scan','hold','skip'])$(name).onclick=()=>latest&&request(controllerAdapter.action(latest,name));
 function loadSettings(){if(latest){settingsRevision=latest.revision;for(const [id,key] of [['setting-dwell','dwell'],['setting-min-hold','min_hold'],['setting-hang','hang'],['setting-blank','blank']])$(id).value=latest.config[key]}}
 $('settings-menu').querySelector('summary').addEventListener('click',()=>{if(!$('settings-menu').open){$('presets-menu').open=false;loadSettings()}});
