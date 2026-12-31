@@ -189,14 +189,28 @@ header { min-height:48px; }
 @media(max-width:350px){ body { padding:8px; } .topline { gap:2px; } summary { padding:5px; } }
 #link,#audio-state,#recent { font-size:14px; }
 @media(max-width:550px){ .topline { gap:2px; } .topline .badge, #audio-state { padding:3px; } .topline summary { padding:4px; } }
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+#name, #tuned-frequency { font-size:24px; font-weight:700; line-height:1.2; }
+.meter-head { align-items:baseline; font-size:14px; }
+#signal-value { font-size:18px; }
+.threshold-caption { color:var(--text-muted); }
+.threshold-icon { font-size:18px; line-height:22px; }
+@media(min-width:760px) {
+ body { padding:14px; }
+ main { grid-template-columns:minmax(0,55fr) minmax(0,45fr); grid-template-rows:minmax(0,1fr) auto; height:calc(100dvh - 88px); }
+ .receiver-card { grid-area:1/1; min-width:0; min-height:0; display:flex; flex-direction:column; justify-content:space-between; gap:8px; padding:8px 12px; border:1px solid var(--border-subtle); border-radius:var(--radius-card); background:var(--bg-surface); }
+ #now { padding:0; border:0; background:none; align-self:stretch; }
+ .threshold-actions,.actions { align-self:stretch; }
+ .graph { grid-area:1/2; }
+}
 </style>
 </head>
 <body><header><h1>JEEP / SCANNER</h1><div class="topline"><span class="badge" id="link" role="status">Connecting</span><span id="audio-state" role="status" aria-label="Spectrum status">Unavailable</span><details id="presets-menu"><summary>Presets</summary><div class="preset-panel settings-panel"><h2>Presets</h2><div id="presets"></div><h2>Add / edit preset</h2><form id="preset-form"><label>Name<input id="preset-name" required></label><label>Frequency (MHz)<input id="preset-frequency" type="number" min="24" max="1700" step="0.000001" required></label><label>Mode<select id="preset-mode"><option>AM</option><option>FM</option></select></label><button id="save-preset" type="submit">Add preset</button><button id="cancel-edit" type="button">New preset</button></form><div id="settings-message" role="status"></div></div></details><details id="settings-menu"><summary>Settings</summary><div class="preset-panel settings-panel">
 <h2>Scan settings</h2><form id="settings-form"><label>Dwell (seconds)<input id="setting-dwell" type="number" min="0.05" max="60" step="any" required></label><label>Minimum signal hold (seconds)<input id="setting-min-hold" type="number" min="0" max="86400" step="any" required></label><label>Signal hang (seconds)<input id="setting-hang" type="number" min="0" max="3600" step="any" required></label><label>Blanking (seconds)<input id="setting-blank" type="number" min="0.2" max="5" step="any" required></label><button type="submit">Save settings</button></form><div id="scan-settings-message" role="status"></div>
 </div></details></div></header>
-<main><section id="now" aria-label="Current receiver status"><div id="state" role="status">Connecting</div><div id="name">No preset confirmed</div><div id="tuned-frequency">—</div><div id="detail">Waiting for controller</div><div id="progress">Scan position unavailable</div><div id="recent" hidden>Recently observed: unavailable</div><div class="meter-head"><div>Power<br><span id="signal-source">No recent sample</span></div><span id="signal-value">Unavailable</span></div><div id="signal-meter" class="meter-track" role="img" aria-label="Signal unavailable"><div id="signal-fill"></div><div id="threshold-marker" hidden></div></div><div class="meter-scale"><span>−120 dBFS</span><span id="threshold-marker-label" hidden></span><span>−10 dBFS</span></div></section>
-<div class="threshold-actions"><button id="threshold-down" aria-label="Lower global threshold" disabled><span class="threshold-icon" aria-hidden="true">−</span><span class="threshold-caption">Threshold</span></button><button id="threshold-up" aria-label="Raise global threshold" disabled><span class="threshold-icon" aria-hidden="true">+</span><span class="threshold-caption">Threshold</span></button></div>
-<div class="actions"><button id="scan" disabled>Scan</button><button id="hold" disabled>Hold</button><button id="skip" disabled>Skip</button></div>
+<main><div class="receiver-card"><section id="now" aria-label="Current receiver status"><div id="state" role="status">Connecting</div><div id="name">No preset confirmed</div><div id="tuned-frequency">—</div><div id="detail">Waiting for controller</div><div id="progress">Scan position unavailable</div><div id="recent" hidden>Recently observed: unavailable</div><div class="meter-head"><div>Signal Power<span id="signal-source" class="sr-only">No recent sample</span></div><span id="signal-value">Unavailable</span></div><div id="signal-meter" class="meter-track" role="img" aria-label="Signal unavailable"><div id="signal-fill"></div><div id="threshold-marker" hidden></div></div><div class="meter-scale"><span>−120 dBFS</span><span id="threshold-marker-label" hidden></span><span>−10 dBFS</span></div></section>
+<div class="threshold-actions"><button id="threshold-down" aria-label="Lower global threshold by 1 dB" disabled><span class="threshold-icon" aria-hidden="true">− 1 dB</span><span class="threshold-caption">Threshold</span></button><button id="threshold-up" aria-label="Raise global threshold by 1 dB" disabled><span class="threshold-icon" aria-hidden="true">+ 1 dB</span><span class="threshold-caption">Threshold</span></button></div>
+<div class="actions"><button id="scan" disabled>Scan</button><button id="hold" disabled>Hold</button><button id="skip" disabled>Skip</button></div></div>
 <section class="graph" aria-label="Receiver spectrum">
 <div class="graph-head"><div class="chart-switch" role="group" aria-label="Spectrum"><button id="chart-audio" class="active" aria-pressed="true">Audio</button><button id="chart-rf" aria-pressed="false">RF</button></div><span id="fps" hidden></span></div>
 <div class="spectrum-plot"><canvas id="audio-spectrum" width="480" height="160" role="img" aria-label="Audio spectrum, adaptive dBFS"></canvas></div>
