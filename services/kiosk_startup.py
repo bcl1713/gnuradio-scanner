@@ -1,23 +1,41 @@
 #!/usr/bin/python3
-"""Start the local Jeep kiosk only after the session and real dashboard are ready."""
+"""Launch a local loading screen while the Jeep dashboard starts."""
 import json
 import os
 import subprocess
 import time
 import urllib.error
 import urllib.request
+import re
+import ipaddress
+import http.server
+import pathlib
 
-BASE = 'http://10.10.10.104:18767'
+
+def dashboard_base(command):
+    match = re.search(r'(?:^|\s)--bind(?:=|\s+)([^\s;]+)', command)
+    host = match.group(1) if match else '127.0.0.1'
+    address = ipaddress.ip_address(host)
+    if address.is_unspecified:
+        host = '127.0.0.1' if address.version == 4 else '::1'
+    if ':' in host:
+        host = '[' + host + ']'
+    port = re.search(r'(?:^|\s)--port(?:=|\s+)(\d+)', command)
+    return f'http://{host}:{port.group(1) if port else "18767"}'
+
+def configured_base():
+    command = subprocess.check_output(['/usr/bin/systemctl', '--user', 'show', 'jeep-dashboard.service', '-p', 'ExecStart', '--value'], text=True, timeout=3)
+    return dashboard_base(command)
 
 def is_dashboard(status, body):
     return status == 200 and b'controller-adapter.js' in body
 
-def dashboard_ready():
+def dashboard_ready(base):
     try:
-        with urllib.request.urlopen(BASE + '/', timeout=2) as response:
+        with urllib.request.urlopen(base + '/', timeout=2) as response:
             if not is_dashboard(response.status, response.read(131072)):
                 return False
-        with urllib.request.urlopen(BASE + '/api/status', timeout=2) as response:
+        with urllib.request.urlopen(base + '/api/status', timeout=2) as response:
             status = json.load(response)
         return isinstance(status, dict) and {'config', 'revision', 'scanning'} <= status.keys()
     except (OSError, ValueError, urllib.error.URLError):
@@ -54,16 +72,55 @@ def competing_browser():
             continue
     return False
 
+def ready_url():
+    try:
+        base = configured_base()
+        return base + '/?local=1' if dashboard_ready(base) else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def bootstrap_server(check=ready_url):
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == '/':
+                body = pathlib.Path(__file__).with_name('kiosk-loading.html').read_bytes()
+                content_type = 'text/html; charset=utf-8'
+            elif self.path == '/ready':
+                body = json.dumps({'url': check()}).encode()
+                content_type = 'application/json'
+            else:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', content_type)
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        def log_message(self, format, *args):
+            pass
+    return http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+
+
 def main():
     if competing_browser():
         raise SystemExit('Kiosk profile is already in use; refusing another browser')
-    if not wait_for(lambda: display_ready() and dashboard_ready(), 120):
-        raise SystemExit('Timed out waiting for 800x600 Wayland display and Jeep dashboard')
+    if not wait_for(display_ready, 120):
+        raise SystemExit('Timed out waiting for 800x600 Wayland display')
+    server = bootstrap_server()
+    url = f'http://127.0.0.1:{server.server_port}/'
+    if os.fork() == 0:
+        try:
+            server.serve_forever()
+        finally:
+            os._exit(0)
+    server.server_close()
     args = ['/usr/bin/chromium', '--password-store=basic', '--ozone-platform=wayland',
             '--kiosk', '--no-first-run', '--no-default-browser-check', '--disable-sync',
             '--disable-background-networking', '--disable-session-crashed-bubble',
             '--user-data-dir=/home/brian/.local/share/jeep-sdr/kiosk-profile',
-            '--force-device-scale-factor=1', '--mute-audio', BASE + '/?local=1']
+            '--force-device-scale-factor=1', '--mute-audio', url]
     os.execv(args[0], args)
 
 if __name__ == '__main__': main()
