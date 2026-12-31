@@ -49,6 +49,9 @@ def make_server(controller, address=('127.0.0.1',0), static_dir=None):
                 elif self.command=='POST' and self.path=='/api/select' and set(body)=={'channel','revision'}:
                     if not isinstance(body['channel'],str): raise ValueError('invalid channel')
                     controller.select(body['channel'],body['revision'])
+                elif self.command=='POST' and self.path=='/api/threshold' and set(body)=={'channel','threshold','revision'}:
+                    if not isinstance(body['channel'],str): raise ValueError('invalid channel')
+                    controller.set_threshold(body['channel'],body['threshold'],body['revision'])
                 elif self.command=='PUT' and self.path=='/api/config' and set(body)=={'config','revision'}:
                     controller.configure(body['config'],body['revision'])
                 else: return self.reply(404,{'error':'not found'})

@@ -7,7 +7,7 @@ function render(s){
  $('link').textContent='Controller online';$('link').className='badge online';
  $('name').textContent=c?(c.label||c.id):'No preset confirmed';
  $('tuned-frequency').textContent=c?(c.frequency/1e6).toFixed(4)+' MHz · '+c.mode:'—';
- $('detail').textContent=(c?c.bank+' · ':'')+(s.blanking?'Power blanked · ':'')+'Threshold '+db(v.threshold);
+ $('detail').textContent=(c?c.bank+' · ':'')+(s.blanking?'Power blanked · ':'')+'Threshold '+db(v.threshold)+(c?(Object.hasOwn(c,'threshold')?' · this preset':' · '+c.mode+' default'):'');
  $('state').textContent=s.error?'Controller failure':s.scanning?(s.signal_hold?'Signal hold · scanning paused':'Scanning'):'Manual hold';
  $('state').className=s.error?'failure':'';
  const eligible=s.config.channels.filter(ch=>s.config.banks.includes(ch.bank)&&!ch.lockout), index=eligible.findIndex(ch=>ch.id===s.channel);
@@ -18,7 +18,8 @@ function render(s){
  const pos=n=>Math.max(0,Math.min(100,(n+160)/160*100));
  $('signal-fill').style.width=Number.isFinite(signal)?pos(signal)+'%':'0%';$('threshold-marker').hidden=!Number.isFinite(v.threshold);if(!$('threshold-marker').hidden)$('threshold-marker').style.left=pos(v.threshold)+'%';
  $('signal-meter').setAttribute('aria-label','Signal '+db(signal)+', threshold '+db(v.threshold));
- for(const id of ['scan','hold'])$(id).disabled=busy;document.querySelectorAll('#settings-menu button[type=submit]').forEach(x=>x.disabled=busy);$('skip').disabled=busy||!s.scanning;$('lockout').disabled=busy||!c||s.scanning;$('threshold-set').disabled=busy||!c||s.scanning;
+ for(const id of ['scan','hold'])$(id).disabled=busy;for(const [id,limit] of [['threshold-down',-160],['threshold-up',0]])$(id).disabled=busy||!c||!Number.isFinite(v.threshold)||v.threshold===limit;document.querySelectorAll('#settings-menu button[type=submit]').forEach(x=>x.disabled=busy);$('skip').disabled=busy||!s.scanning;$('lockout').disabled=busy||!c||s.scanning;$('threshold-set').disabled=busy||!c||s.scanning;
+ $('threshold-reset').disabled=busy||!c||!Object.hasOwn(c,'threshold');
  $('scan').className=s.scanning?'active':'';$('hold').className=s.scanning?'':'active';
  $('lockout').textContent=c&&c.lockout?'Unlock current preset':'Lock out current preset';
  const key=s.revision+':'+busy;
@@ -36,6 +37,8 @@ async function request(req,settings=false){if(busy||!latest)return false;busy=tr
 async function refresh(){const r=await fetch('/api/status',{cache:'no-store'});if(!r.ok)throw Error('Status unavailable');const s=await r.json();controllerAdapter.view(s);render(s)}
 async function poll(){if(polling||busy)return;polling=true;const g=generation;try{const r=await fetch('/api/status',{cache:'no-store'});if(!r.ok)throw Error('Status unavailable');const s=await r.json();controllerAdapter.view(s);if(!busy&&g===generation)render(s)}catch(e){if(!busy&&g===generation)offline(e.message)}finally{polling=false}}
 function mutate(fn,revision,settings=false){if(!latest)return;const s=revision?{...latest,revision}:latest;return request(controllerAdapter.edit(s,fn),settings)}
+for(const [id,delta] of [['threshold-down',-1],['threshold-up',1]])$(id).onclick=()=>{if(!latest)return;const {channel,threshold}=controllerAdapter.view(latest);if(channel&&Number.isFinite(threshold))request({method:'POST',path:'/api/threshold',body:{channel:channel.id,threshold:Math.max(-160,Math.min(0,threshold+delta)),revision:latest.revision}})};
+$('threshold-reset').onclick=()=>{if(!latest)return;const {channel}=controllerAdapter.view(latest);if(channel)request({method:'POST',path:'/api/threshold',body:{channel:channel.id,threshold:null,revision:latest.revision}})};
 for(const name of ['scan','hold','skip'])$(name).onclick=()=>latest&&request(controllerAdapter.action(latest,name));
 $('lockout').onclick=()=>{const c=controllerAdapter.view(latest).channel;if(c)mutate(cfg=>{const x=cfg.channels.find(x=>x.id===c.id);x.lockout=!x.lockout})};
 $('threshold-form').onsubmit=e=>{e.preventDefault();const c=controllerAdapter.view(latest).channel, value=Number($('threshold-value').value);if(!c||!Number.isFinite(value)||value< -160||value>0)return;mutate(cfg=>{if($('threshold-scope').value==='mode')cfg.mode_thresholds[c.mode]=value;else cfg.channels.find(x=>x.id===c.id).threshold=value})};

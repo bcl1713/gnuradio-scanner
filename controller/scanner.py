@@ -100,6 +100,40 @@ class Controller:
             self.config=new; self.index=None; self.detector=None; self.signal=None; self.revision=uuid.uuid4().hex
             self.scanning=was_scanning and bool(self.eligible())
             if was_scanning and not self.scanning: self.error='no enabled channels in active banks'
+    def set_threshold(self, channel_id, threshold, revision):
+        with self.lock:
+            if revision != self.revision: raise ValueError('stale revision')
+            if self.index is None or self.config['channels'][self.index]['id'] != channel_id: raise ValueError('current preset changed; try again')
+            new=copy.deepcopy(self.config)
+            if threshold is None:
+                new['channels'][self.index].pop('threshold',None)
+                threshold=new['mode_thresholds'][new['channels'][self.index]['mode']]
+            else:
+                new['channels'][self.index]['threshold']=threshold
+            new=validate(new)
+            ch=self.config['channels'][self.index]
+            old=ch.get('threshold',self.config['mode_thresholds'][ch['mode']])
+            directory=os.path.dirname(os.path.abspath(self.path)); os.makedirs(directory,exist_ok=True)
+            fd,temp=tempfile.mkstemp(prefix='.scanner-',dir=directory)
+            try:
+                with os.fdopen(fd,'w',encoding='utf8') as f:
+                    json.dump(new,f,allow_nan=False); f.flush(); os.fsync(f.fileno())
+                try:
+                    self.receiver.tune(copy.deepcopy(ch),threshold)
+                except Exception as e:
+                    self._fail(e); raise
+                try:
+                    os.replace(temp,self.path)
+                except Exception as e:
+                    try: self.receiver.tune(copy.deepcopy(ch),old)
+                    except Exception as rollback_error: self._fail(rollback_error); raise
+                    self.signal=None; self.ready=self.clock()+self.config['blank']
+                    raise e
+                self.config=new; self.revision=uuid.uuid4().hex
+                self.signal=None; self.signal_at=None; self.ready=self.clock()+self.config['blank']
+            finally:
+                if os.path.exists(temp): os.unlink(temp)
+
     def _advance(self):
         indices=self.eligible()
         if not indices: raise ValueError('no enabled channels in active banks')
