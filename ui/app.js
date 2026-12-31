@@ -233,7 +233,7 @@ function render(s){
  }
  if(s.error)$('error').textContent=s.error;
 }
-function offline(message){drawSpectrum(null);latest=null;syncSpectrum();lastObserved=null;listKey=null;$('state').textContent='Controller unavailable';$('state').className='failure';$('detail').textContent='Threshold unavailable';$('progress').textContent='Scan position unavailable';$('recent').hidden=true;$('recent').textContent='Recently observed: unavailable';$('link').textContent='Controller offline';$('link').className='badge offline';$('name').textContent='Controller status unavailable';$('tuned-frequency').textContent='—';clearSample();$('threshold-marker').hidden=$('threshold-marker-label').hidden=true;$('scan').className=$('hold').className='';$('error').textContent=message;document.querySelectorAll('main button:not(#fullscreen-toggle), #presets-menu button, #presets-menu input, #settings-menu button[type=submit]').forEach(x=>x.disabled=true)}
+function offline(message){drawSpectrum(null);latest=null;syncSpectrum();lastObserved=null;listKey=null;$('state').textContent='Controller unavailable';$('state').className='failure';$('detail').textContent='Threshold unavailable';$('progress').textContent='Scan position unavailable';$('recent').hidden=true;$('recent').textContent='Recently observed: unavailable';$('link').textContent='Controller offline';$('link').className='badge offline';$('name').textContent='Controller status unavailable';$('tuned-frequency').textContent='—';clearSample();$('threshold-marker').hidden=$('threshold-marker-label').hidden=true;$('scan').className=$('hold').className='';$('error').textContent=message;document.querySelectorAll('main button:not(#fullscreen-toggle):not(#audio-play), #presets-menu button, #presets-menu input, #settings-menu button[type=submit]').forEach(x=>x.disabled=true)}
 async function request(req,settings=false){if(busy||!latest)return false;busy=true;generation++;render(latest);const target=settings?$(settings==='scan'?'scan-settings-message':'settings-message'):$('error');target.textContent='';try{const r=await fetch(req.path,{method:req.method,headers:{'Content-Type':'application/json'},body:JSON.stringify(req.body),...(req.path==='/api/threshold'?{signal:AbortSignal.timeout(5000)}:{})});const data=await r.json();if(!r.ok){if(r.status===409){target.textContent='Revision conflict: changes were not saved. Reload the form and retry.';await refresh();return false}throw Error(data.error||'Request failed')}render(data);target.textContent=settings?'Saved by controller':'';return true}catch(e){clearSample();target.textContent=req.path==='/api/threshold'?'Threshold request failed; outcome may be unknown. Check controller status before retrying.':e.message;return false}finally{busy=false;if(latest)render(latest)}}
 async function refresh(){const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(1500)});if(!r.ok)throw Error('Status unavailable');const s=await r.json();controllerAdapter.view(s);render(s)}
 async function poll(){if(polling||busy)return;polling=true;const g=generation;try{const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(1500)});if(!r.ok)throw Error('Status unavailable');const s=await r.json();controllerAdapter.view(s);if(!busy&&g===generation)render(s)}catch(e){if(!busy&&g===generation)offline(e.message)}finally{polling=false}}
@@ -263,9 +263,31 @@ function newId(){const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);re
 $('preset-form').onsubmit=async e=>{e.preventDefault();if(!latest)return;const label=$('preset-name').value.trim(), f=Number($('preset-frequency').value)*1e6;if(!label||!Number.isFinite(f)||Math.abs(f-Math.round(f))>0.00001||f<24000000||f>1700000000){$('settings-message').textContent='Enter a name and frequency to the nearest Hz';return}const id=editing||newId(), mode=$('preset-mode').value, revision=editing?editRevision:latest.revision;const ok=await mutate(cfg=>{const old=cfg.channels.find(c=>c.id===id);const channel={...(old||{bank:'Presets',lockout:false,include_in_scan:true}),id,label,frequency:Math.round(f),mode};if(old)cfg.channels[cfg.channels.indexOf(old)]=channel;else cfg.channels.push(channel)},revision,true);if(ok)resetEdit()};
 if(new URLSearchParams(location.search).get('local')==='1')$('audio-row').hidden=true;else{
  const a=$('audio'), fullscreen=$('fullscreen-toggle');
- a.src='/api/audio';
- a.addEventListener('playing',()=>{$('audio-status').textContent=''});
- a.play().catch(e=>{$('audio-status').textContent=e.name==='NotAllowedError'?'Tap play to listen':'Audio could not start; press play to retry'});
+ const header=document.querySelector('header'), topline=document.querySelector('.topline');
+ topline.append(fullscreen);
+ const statuses=document.createElement('div'); statuses.className='remote-status';
+ statuses.append($('link'),$('audio-state')); header.after(statuses);
+ statuses.after($('fullscreen-status'));
+ const player=document.createElement('div'); player.className='remote-player';
+ const play=document.createElement('button'); play.id='audio-play'; play.type='button';
+ const volumeLabel=document.createElement('label'); volumeLabel.className='volume-control';
+ volumeLabel.append('Volume');
+ const volume=document.createElement('input'); volume.id='audio-volume'; volume.type='range'; volume.min='0'; volume.max='1'; volume.step='0.05'; volume.value=String(a.volume); volume.setAttribute('aria-label','Audio volume');
+ volumeLabel.append(volume);
+ const fallback=document.createElement('details'); fallback.className='audio-fallback';
+ const summary=document.createElement('summary'); summary.textContent='Browser controls'; fallback.append(summary,a);
+ player.append(play,volumeLabel,fallback); $('audio-row').append(player);
+ function updateAudio(message){play.textContent=a.paused?'Play':'Pause';play.setAttribute('aria-label',a.paused?'Play external audio':'Pause external audio');if(message!==undefined)$('audio-status').textContent=message}
+ let audioFailed=false;
+ function startAudio(){if(a.error)a.load(); audioFailed=false; updateAudio('Connecting audio…'); a.play().catch(e=>{audioFailed=e.name!=='NotAllowedError';updateAudio(audioFailed?'Audio could not start; press play to retry':'Tap play to listen')})}
+ play.addEventListener('click',()=>{if(a.paused)startAudio();else a.pause()});
+ volume.addEventListener('input',()=>{a.volume=Number(volume.value)});
+ a.addEventListener('volumechange',()=>{volume.value=String(a.volume)});
+ a.addEventListener('playing',()=>updateAudio('Live audio'));
+ a.addEventListener('waiting',()=>updateAudio('Buffering audio…'));
+ a.addEventListener('pause',()=>updateAudio(audioFailed?undefined:'Audio paused'));
+ a.addEventListener('error',()=>{audioFailed=true;updateAudio('Audio unavailable; press play to retry')});
+ a.src='/api/audio'; updateAudio('Tap play to listen'); startAudio();
  fullscreen.hidden=false;
  fullscreen.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.fullscreenEnabled && document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else $('fullscreen-status').textContent='Fullscreen unavailable. On iPhone, use Share → Add to Home Screen for an app-like view.'}catch(e){$('fullscreen-status').textContent='Fullscreen unavailable. On iPhone, use Share → Add to Home Screen for an app-like view.'}};
  document.addEventListener('fullscreenchange',()=>{const active=!!document.fullscreenElement, label=active?'Exit fullscreen':'Enter fullscreen';fullscreen.setAttribute('aria-pressed',String(active));fullscreen.setAttribute('aria-label',label);fullscreen.title=label;$('fullscreen-status').textContent=''});

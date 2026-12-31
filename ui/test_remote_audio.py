@@ -17,19 +17,49 @@ class RemoteUI(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.browser.close(); cls.p.stop(); cls.server.shutdown(); cls.server.server_close()
-    def test_fullscreen_is_compact_and_integrated_with_spectrum_controls(self):
+    def test_fullscreen_is_in_header_near_settings(self):
         page=self.browser.new_page(viewport={'width':320,'height':568})
         self.addCleanup(page.close)
         page.goto('http://127.0.0.1:%d/' % self.server.server_port, wait_until='domcontentloaded')
         button=page.locator('#fullscreen-toggle')
-        self.assertTrue(button.evaluate("el => el.closest('.graph-head') !== null"))
+        self.assertTrue(button.evaluate("el => el.closest('.topline') !== null"))
         box=button.bounding_box()
         self.assertGreaterEqual(box['width'],44)
         self.assertGreaterEqual(box['height'],44)
         self.assertLessEqual(box['x']+box['width'],320)
-        switch=page.locator('.chart-switch').bounding_box()
-        self.assertGreaterEqual(box['x']-switch['x']-switch['width'],12)
+        settings=page.locator('#settings-menu').bounding_box()
+        self.assertLessEqual(abs(box['x']-(settings['x']+settings['width'])),12)
         self.assertEqual(page.evaluate('document.documentElement.scrollWidth'),320)
+
+    def test_remote_audio_uses_accessible_controls_without_native_overlay(self):
+        page=self.browser.new_page(viewport={'width':873,'height':393}, is_mobile=True, has_touch=True)
+        self.addCleanup(page.close)
+        page.goto('http://127.0.0.1:%d/' % self.server.server_port, wait_until='domcontentloaded')
+        self.assertTrue(page.locator('#audio-play').is_visible())
+        page.wait_for_timeout(500)
+        self.assertTrue(page.locator('#audio-play').is_enabled())
+        self.assertTrue(page.locator('#audio-volume').is_visible())
+        self.assertTrue(page.locator('#audio').is_hidden())
+        for selector in ('.receiver-card','.graph'):
+            a=page.locator('#audio-row').bounding_box(); b=page.locator(selector).bounding_box()
+            self.assertGreaterEqual(a['y']+0.5,b['y']+b['height'])
+        self.assertEqual(page.evaluate('document.documentElement.scrollWidth'),873)
+
+    def test_remote_long_names_are_wrapped(self):
+        page=self.browser.new_page(viewport={'width':350,'height':780})
+        self.addCleanup(page.close)
+        page.goto('http://127.0.0.1:%d/' % self.server.server_port, wait_until='domcontentloaded')
+        name=page.locator('#name')
+        name.evaluate("e => {e.textContent='A very long station name without spaces ' + 'x'.repeat(120)}")
+        self.assertNotEqual(name.evaluate('e => getComputedStyle(e).whiteSpace'),'nowrap')
+        self.assertLessEqual(name.evaluate('e => e.scrollWidth'),name.evaluate('e => e.clientWidth'))
+
+    def test_audio_error_is_not_overwritten_by_pause_event(self):
+        page=self.browser.new_page()
+        self.addCleanup(page.close)
+        page.goto('http://127.0.0.1:%d/' % self.server.server_port, wait_until='domcontentloaded')
+        page.locator('#audio').evaluate("e => { e.dispatchEvent(new Event('error')); e.dispatchEvent(new Event('pause')); }")
+        expect(page.locator('#audio-status')).to_contain_text('unavailable')
 
     def test_fullscreen_unsupported_shows_iphone_guidance_without_affecting_audio(self):
         page=self.browser.new_page(viewport={'width':390,'height':844})
@@ -44,7 +74,7 @@ class RemoteUI(unittest.TestCase):
         page=self.browser.new_page(viewport={'width':800,'height':600})
         self.addCleanup(page.close); page.set_default_timeout(2000)
         page.goto('http://127.0.0.1:%d/' % self.server.server_port, wait_until='domcontentloaded')
-        for width, height in ((320,568),(375,667),(390,844),(550,800),(800,480),(800,600),(1100,800)):
+        for width, height in ((320,568),(350,780),(375,667),(390,844),(550,800),(780,350),(873,393),(800,480),(800,600),(1100,800)):
             page.set_viewport_size({'width':width,'height':height})
             audio=page.locator('#audio-row').bounding_box(); receiver=page.locator('.receiver-card').bounding_box(); graph=page.locator('.graph').bounding_box()
             self.assertGreaterEqual(audio['y']+0.5,receiver['y']+receiver['height'], (width,height))
