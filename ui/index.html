@@ -218,6 +218,11 @@ button:disabled { opacity:.4; pointer-events:none; }
  .threshold-actions, .actions { height:68px; flex:none; }
  .threshold-actions button, .actions button { height:100%; }
 }
+#fullscreen-toggle { min-height:44px; }
+#fullscreen-toggle[hidden], .audio-row[hidden] { display:none; }
+.audio-row { flex-wrap:wrap; }
+.audio-row #audio-status { flex-basis:100%; }
+@media(min-width:760px) { .audio-row { grid-row:2; } }
 </style>
 </head>
 <body><header><h1>JEEP / SCANNER</h1><div class="topline"><span class="badge" id="link" role="status">Connecting</span><span id="audio-state" role="status" aria-label="Spectrum status">Unavailable</span><details id="presets-menu"><summary>Presets</summary><div class="preset-panel settings-panel"><h2>Presets</h2><div id="presets"></div><h2>Add / edit preset</h2><form id="preset-form"><label>Name<input id="preset-name" required></label><label>Frequency (MHz)<input id="preset-frequency" type="number" min="24" max="1700" step="0.000001" required></label><label>Mode<select id="preset-mode"><option>AM</option><option>FM</option></select></label><button id="save-preset" type="submit">Add preset</button><button id="cancel-edit" type="button">New preset</button></form><div id="settings-message" role="status"></div></div></details><details id="settings-menu"><summary>Settings</summary><div class="preset-panel settings-panel">
@@ -231,4 +236,4 @@ button:disabled { opacity:.4; pointer-events:none; }
 <div class="spectrum-plot"><canvas id="audio-spectrum" width="480" height="160" role="img" aria-label="Audio spectrum, adaptive dBFS"></canvas></div>
 <div class="spectrum-axis"><span>300 Hz</span><span>1.1k</span><span>1.85k</span><span>2.6k</span><span>3.4 kHz</span></div>
 </section>
-<div class="audio-row" id="audio-row"><p class="eyebrow audio-label">External audio stream</p><audio id="audio" controls playsinline preload="none">Audio playback is unavailable in this browser.</audio><small id="audio-status" role="status"></small></div><div id="error" role="status"></div></main><script src="/controller-adapter.js"></script><script src="/app.js"></script></body></html>
+<div class="audio-row" id="audio-row"><p class="eyebrow audio-label">External audio stream</p><audio id="audio" controls playsinline preload="none">Audio playback is unavailable in this browser.</audio><button id="fullscreen-toggle" type="button" hidden aria-pressed="false">Fullscreen</button><small id="audio-status" role="status"></small></div><div id="error" role="status"></div></main><script src="/controller-adapter.js"></script><script src="/app.js"></script></body></html>
