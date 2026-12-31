@@ -256,7 +256,14 @@ html:not(.local-kiosk) .audio-fallback audio { margin-top:8px; }
  html:not(.local-kiosk) .graph canvas { position:static; height:clamp(100px,25vh,160px); }
  html:not(.local-kiosk) #settings-menu .preset-panel, html:not(.local-kiosk) #presets-menu .preset-panel { right:max(12px,env(safe-area-inset-right)); top:calc(60px + env(safe-area-inset-top)); max-height:calc(100dvh - 72px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 }
-@media(max-width:550px) { html:not(.local-kiosk) header { justify-content:flex-end; } html:not(.local-kiosk) .topline summary { padding:8px; font-size:.875rem; } }
+@media(max-width:550px) {
+ html:not(.local-kiosk) header { justify-content:space-between; gap:12px; }
+ html:not(.local-kiosk) header h1 { display:block; flex:1 1 auto; min-width:0; overflow:hidden; white-space:nowrap; font-size:0; }
+ html:not(.local-kiosk) header h1::after { content:'SCANNER'; font-size:.625rem; }
+ html:not(.local-kiosk) .topline { flex:none; }
+ html:not(.local-kiosk) .topline summary { padding:8px; font-size:.875rem; }
+}
+@media(max-width:350px) { html:not(.local-kiosk) .topline summary { padding-inline:6px; } }
 </style>
 </head>
 <body><header><h1>JEEP / SCANNER</h1><div class="topline"><span class="badge" id="link" role="status">Connecting</span><span id="audio-state" role="status" aria-label="Spectrum status">Unavailable</span><details id="presets-menu"><summary>Presets</summary><div class="preset-panel settings-panel"><h2>Presets</h2><div id="presets"></div><h2>Add / edit preset</h2><form id="preset-form"><label>Name<input id="preset-name" required></label><label>Frequency (MHz)<input id="preset-frequency" type="number" min="24" max="1700" step="0.000001" required></label><label>Mode<select id="preset-mode"><option>AM</option><option>FM</option></select></label><button id="save-preset" type="submit">Add preset</button><button id="cancel-edit" type="button">New preset</button></form><div id="settings-message" role="status"></div></div></details><details id="settings-menu"><summary>Settings</summary><div class="preset-panel settings-panel">

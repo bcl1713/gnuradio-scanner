@@ -31,6 +31,26 @@ class RemoteUI(unittest.TestCase):
         self.assertLessEqual(abs(box['x']-(settings['x']+settings['width'])),12)
         self.assertEqual(page.evaluate('document.documentElement.scrollWidth'),320)
 
+    def test_mobile_header_title_and_aligned_actions(self):
+        page=self.browser.new_page(viewport={'width':320,'height':568}, is_mobile=True, has_touch=True)
+        self.addCleanup(page.close)
+        page.goto('http://127.0.0.1:%d/' % self.server.server_port, wait_until='domcontentloaded')
+        for width,height in ((320,568),(390,844),(873,393)):
+            page.set_viewport_size({'width':width,'height':height})
+            title=page.locator('header h1')
+            self.assertTrue(title.is_visible(), (width,height))
+            self.assertLessEqual(title.evaluate('e => e.scrollWidth'),title.evaluate('e => e.clientWidth'), (width,height))
+            controls=[page.locator(s).bounding_box() for s in ('#presets-menu summary','#settings-menu summary','#fullscreen-toggle')]
+            self.assertTrue(all(c['width']>=44 and c['height']>=44 for c in controls))
+            centers=[c['y']+c['height']/2 for c in controls]
+            self.assertLessEqual(max(centers)-min(centers),1)
+            for a,b in zip(controls,controls[1:]): self.assertGreaterEqual(b['x']-a['x']+0.01,12)
+            icon=page.locator('#fullscreen-toggle svg').bounding_box(); button=controls[-1]
+            self.assertLessEqual(abs((icon['x']+icon['width']/2)-(button['x']+button['width']/2)),1)
+            self.assertLessEqual(abs((icon['y']+icon['height']/2)-(button['y']+button['height']/2)),1)
+            self.assertLessEqual(title.bounding_box()['x']+title.bounding_box()['width'],controls[0]['x'])
+            self.assertEqual(page.evaluate('document.documentElement.scrollWidth'),width)
+
     def test_remote_audio_uses_accessible_controls_without_native_overlay(self):
         page=self.browser.new_page(viewport={'width':873,'height':393}, is_mobile=True, has_touch=True)
         self.addCleanup(page.close)
