@@ -62,6 +62,17 @@ function bounds(bins,other=bins){
  const margin=Math.max(1,(high-low)*.1);
  return [low-margin,high+margin];
 }
+function spectrumGap(backingWidth,displayWidth){return 1.25*backingWidth/Math.max(1,displayWidth)}
+function spectrumEdge(i,count,sourceCount,width){return Math.round(Math.floor(i*sourceCount/count)*width/sourceCount)}
+function aggregateBins(bins,count=64){
+ const n=Math.min(count,bins.length), out=[];
+ for(let i=0;i<n;i++){
+  let peak=-Infinity;
+  for(let j=Math.floor(i*bins.length/n);j<Math.floor((i+1)*bins.length/n);j++)peak=Math.max(peak,bins[j]);
+  out.push(peak);
+ }
+ return out;
+}
 let visual=null;
 function resetVisual(){visual=null}
 function visualFrame(bins,now){
@@ -102,19 +113,20 @@ function paint(){
  if(now+1<nextPaint){scheduled=true;requestAnimationFrame(paint);return}
  nextPaint=Math.max(now-33.333,nextPaint)+33.333;
  const v=visualFrame(bins,now), smoothed=v.smooth, peaks=v.peak;
- const [lo,hi]=bounds(smoothed,peaks), step=canvas.width/bins.length, scale=canvas.height/(hi-lo);
+ const [lo,hi]=bounds(smoothed,peaks), scale=canvas.height/(hi-lo);
+ const edge=i=>spectrumEdge(i,bins.length,f[4],canvas.width), gap=spectrumGap(canvas.width,canvas.getBoundingClientRect().width);
  ctx.clearRect(0,0,canvas.width,canvas.height);
  ctx.fillStyle=accent;ctx.beginPath();let geometry=2166136261;
  for(let i=0;i<bins.length;i++){
-  const h=Math.max(0,Math.round((smoothed[i]-lo)*scale)),x=Math.round(i*step);
+  const h=Math.max(0,Math.round((smoothed[i]-lo)*scale)),x=edge(i);
   if(measureChart)geometry=Math.imul(geometry^h,16777619);
-  ctx.rect(x,canvas.height-h,Math.round((i+1)*step)-x-1,h);
+  ctx.rect(x,canvas.height-h,Math.max(1,edge(i+1)-x-gap),h);
  }
  ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();
  for(let i=0;i<bins.length;i++){
-  const x=Math.round(i*step), y=Math.round(canvas.height-(peaks[i]-lo)*scale);
+  const x=edge(i), y=Math.round(canvas.height-(peaks[i]-lo)*scale);
   if(measureChart)geometry=Math.imul(geometry^y,16777619);
-  ctx.rect(x,y,Math.max(1,Math.round((i+1)*step)-x-1),2);
+  ctx.rect(x,y,Math.max(1,edge(i+1)-x-gap),2);
  }
  ctx.fill();paintedCount++;
  if(measureChart&&geometry!==lastGeometry){distinctCount++;lastGeometry=geometry}
@@ -128,7 +140,7 @@ function receiveFrame(f){
  if(!Array.isArray(f[3])||(f[3].length&&f[3].length!==(chart==='rf'?160:133))||!f[3].every(Number.isFinite))return clearPlot();
  const now=performance.now();
  if(f[3].length&&pending?.[0]===f[0]&&now-lastArrival<100)return;
- lastId=f[2]; lastArrival=now;lastSample=f[1];pending=f;if(f[3].length)freshCount++;
+ lastId=f[2]; lastArrival=now;lastSample=f[1];pending=[f[0],f[1],f[2],aggregateBins(f[3]),f[3].length];if(f[3].length)freshCount++;
  if(!scheduled){scheduled=true;requestAnimationFrame(paint)}
 }
 function selectChart(name){
@@ -152,6 +164,7 @@ setInterval(()=>{
  if(performance.now()-lastArrival>450&&['Silent','Live'].includes(label.textContent))clearPlot();
 },100);
 if(measureChart){
+ if(chartParams.has('fps')){$('fps').hidden=false;$('fps').textContent='Measuring…'}
  let start=performance.now(),count=0,distinct=0,fresh=0;
  setInterval(()=>{
   const now=performance.now();
