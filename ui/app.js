@@ -191,7 +191,7 @@ function render(s){
  $('state').textContent=s.error?'Controller failure':s.scanning?(s.signal_hold?'Signal hold · scanning paused':'Scanning'):c?'Manual hold':'No channel held';
  $('state').className=s.error?'failure':'';
  const eligible=s.config.channels.filter(ch=>ch.include_in_scan ?? (s.config.banks.includes(ch.bank)&&!ch.lockout)), index=eligible.findIndex(ch=>ch.id===s.channel);
- $('detail').textContent='Threshold '+db(v.threshold)+' · '+eligible.length+' eligible presets';
+ $('detail').textContent=eligible.length+' eligible presets';
  $('progress').textContent=s.scanning?(index>=0?'Scan position '+(index+1)+' of '+eligible.length:'Scan position unavailable'):'';
  if(s.scanning&&c&&c.id!==lastObserved){recent.unshift(c.label||c.id);recent=recent.slice(0,3);lastObserved=c.id}else if(!s.scanning)lastObserved=null;
  $('recent').hidden=!s.scanning || !recent.length;

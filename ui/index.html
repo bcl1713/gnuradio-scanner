@@ -203,6 +203,19 @@ header { min-height:48px; }
  .threshold-actions,.actions { align-self:stretch; }
  .graph { grid-area:1/2; }
 }
+button:disabled { opacity:.4; pointer-events:none; }
+.chart-switch button:focus, .chart-switch button:focus-visible { outline:none; }
+.chart-switch button:focus-visible { box-shadow:inset 0 0 0 3px var(--text-primary); }
+.chart-switch button.active:focus-visible { box-shadow:inset 0 0 0 3px var(--bg-canvas); }
+@media(forced-colors:active) { .chart-switch button:focus-visible { outline:2px solid Highlight; outline-offset:-3px; } }
+@media(min-width:760px) and (min-height:521px) {
+ .receiver-card { justify-content:initial; }
+ #now { flex:1; display:flex; flex-direction:column; }
+ #state { align-self:flex-start; }
+ .meter-head { margin-top:auto; }
+ .threshold-actions, .actions { height:68px; flex:none; }
+ .threshold-actions button, .actions button { height:100%; }
+}
 </style>
 </head>
 <body><header><h1>JEEP / SCANNER</h1><div class="topline"><span class="badge" id="link" role="status">Connecting</span><span id="audio-state" role="status" aria-label="Spectrum status">Unavailable</span><details id="presets-menu"><summary>Presets</summary><div class="preset-panel settings-panel"><h2>Presets</h2><div id="presets"></div><h2>Add / edit preset</h2><form id="preset-form"><label>Name<input id="preset-name" required></label><label>Frequency (MHz)<input id="preset-frequency" type="number" min="24" max="1700" step="0.000001" required></label><label>Mode<select id="preset-mode"><option>AM</option><option>FM</option></select></label><button id="save-preset" type="submit">Add preset</button><button id="cancel-edit" type="button">New preset</button></form><div id="settings-message" role="status"></div></div></details><details id="settings-menu"><summary>Settings</summary><div class="preset-panel settings-panel">
