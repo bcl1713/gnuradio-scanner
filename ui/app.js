@@ -128,7 +128,6 @@ setInterval(()=>{
  if(performance.now()-lastArrival>450&&['Silent','Live'].includes(label.textContent))clearPlot();
 },100);
 if(measureChart){
- $('fps').hidden=false;
  let start=performance.now(),count=0,distinct=0,fresh=0;
  setInterval(()=>{
   const now=performance.now();
@@ -152,6 +151,7 @@ function render(s){
  const eligible=s.config.channels.filter(ch=>ch.include_in_scan ?? (s.config.banks.includes(ch.bank)&&!ch.lockout)), index=eligible.findIndex(ch=>ch.id===s.channel);
  $('progress').textContent=s.scanning?(index>=0?'Scan position '+(index+1)+' of '+eligible.length+' eligible presets':'Scan position unavailable'):'Scan stopped · '+eligible.length+' eligible presets';
  if(s.scanning&&c&&c.id!==lastObserved){recent.unshift(c.label||c.id);recent=recent.slice(0,3);lastObserved=c.id}else if(!s.scanning)lastObserved=null;
+ $('recent').hidden=!s.scanning || !recent.length;
  $('recent').textContent=recent.length?'Recently observed (sampled): '+recent.join(' · '):'Recently observed: unavailable';
  $('threshold-marker').hidden=!Number.isFinite(v.threshold);if(!$('threshold-marker').hidden)$('threshold-marker').style.left=pos(v.threshold)+'%';
  for(const id of ['scan','hold'])$(id).disabled=busy;for(const [id,limit] of [['threshold-down',-160],['threshold-up',0]])$(id).disabled=busy||!Number.isFinite(v.threshold)||v.threshold===limit;document.querySelectorAll('#settings-menu button[type=submit],#presets-menu form button,#presets-menu form input,#presets-menu form select').forEach(x=>x.disabled=busy);$('skip').disabled=busy||!s.scanning;
@@ -167,7 +167,7 @@ function render(s){
  }
  if(s.error)$('error').textContent=s.error;
 }
-function offline(message){drawSpectrum(null);latest=null;lastObserved=null;listKey=null;$('state').textContent='Controller unavailable';$('state').className='failure';$('detail').textContent='Threshold unavailable';$('progress').textContent='Scan position unavailable';$('recent').textContent='Recently observed: unavailable';$('link').textContent='Controller offline';$('link').className='badge offline';$('name').textContent='Controller status unavailable';$('tuned-frequency').textContent='—';clearSample();$('threshold-marker').hidden=true;$('error').textContent=message;document.querySelectorAll('main button, #presets-menu button, #presets-menu input, #settings-menu button[type=submit]').forEach(x=>x.disabled=true)}
+function offline(message){drawSpectrum(null);latest=null;lastObserved=null;listKey=null;$('state').textContent='Controller unavailable';$('state').className='failure';$('detail').textContent='Threshold unavailable';$('progress').textContent='Scan position unavailable';$('recent').hidden=true;$('recent').textContent='Recently observed: unavailable';$('link').textContent='Controller offline';$('link').className='badge offline';$('name').textContent='Controller status unavailable';$('tuned-frequency').textContent='—';clearSample();$('threshold-marker').hidden=true;$('error').textContent=message;document.querySelectorAll('main button, #presets-menu button, #presets-menu input, #settings-menu button[type=submit]').forEach(x=>x.disabled=true)}
 async function request(req,settings=false){if(busy||!latest)return false;busy=true;generation++;render(latest);const target=settings?$(settings==='scan'?'scan-settings-message':'settings-message'):$('error');target.textContent='';try{const r=await fetch(req.path,{method:req.method,headers:{'Content-Type':'application/json'},body:JSON.stringify(req.body)});const data=await r.json();if(!r.ok){if(r.status===409){target.textContent='Revision conflict: changes were not saved. Reload the form and retry.';await refresh();return false}throw Error(data.error||'Request failed')}render(data);target.textContent=settings?'Saved by controller':'';return true}catch(e){clearSample();target.textContent=e.message;return false}finally{busy=false;if(latest)render(latest)}}
 async function refresh(){const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(1500)});if(!r.ok)throw Error('Status unavailable');const s=await r.json();controllerAdapter.view(s);render(s)}
 async function poll(){if(polling||busy)return;polling=true;const g=generation;try{const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(1500)});if(!r.ok)throw Error('Status unavailable');const s=await r.json();controllerAdapter.view(s);if(!busy&&g===generation)render(s)}catch(e){if(!busy&&g===generation)offline(e.message)}finally{polling=false}}

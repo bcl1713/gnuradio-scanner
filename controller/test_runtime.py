@@ -62,7 +62,32 @@ class RuntimeTest(unittest.TestCase):
                     browser=pw.chromium.launch(headless=True, args=['--no-proxy-server'], **({'executable_path':str(cached)} if cached.exists() else {}))
                     page=browser.new_page(); errors=[]
                     page.on('pageerror',lambda error: errors.append(str(error)))
-                    page.goto(base+'/?local=1'); page.get_by_text('Controller online').wait_for()
+                    page.goto(base+'/?local=1&fps=1'); page.get_by_text('Controller online').wait_for()
+                    page.set_viewport_size({'width':800,'height':600})
+                    plot=page.locator('#audio-spectrum').bounding_box()
+                    self.assertGreaterEqual(plot['height'],350)
+                    self.assertLessEqual(plot['y']+plot['height'],600)
+                    for selector in ['#threshold-down','#threshold-up','#scan','#hold','#skip','#chart-audio','#chart-rf']:
+                        box=page.locator(selector).bounding_box()
+                        self.assertGreaterEqual(box['height'],44,selector)
+                        self.assertLessEqual(box['y']+box['height'],600,selector)
+                    self.assertTrue(page.locator('#fps').evaluate('(el) => el.hidden'))
+                    self.assertNotIn('uncalibrated',page.locator('.meter-head').inner_text().lower())
+                    self.assertIn('dBFS',page.locator('.meter-scale').inner_text())
+                    self.assertEqual(page.locator('#presets-menu .graph-message').count(),0)
+                    visibility=page.evaluate('''() => {
+                        busy=true; const s=structuredClone(latest);
+                        s.channel=s.config.channels[0].id; s.scanning=true; render(s);
+                        const scanning={hidden:$('recent').hidden,text:$('recent').textContent};
+                        s.scanning=false; render(s); const holding=$('recent').hidden;
+                        offline('test'); const offlineHidden=$('recent').hidden;
+                        busy=false; render(s);
+                        return {scanning,holding,offlineHidden};
+                    }''')
+                    self.assertFalse(visibility['scanning']['hidden'])
+                    self.assertIn('sampled',visibility['scanning']['text'])
+                    self.assertTrue(visibility['holding'])
+                    self.assertTrue(visibility['offlineHidden'])
                     page.locator('#presets-menu summary').click()
                     page.get_by_role('button', name='Select NOAA').click()
                     page.wait_for_function("() => latest && latest.channel === 'legacy-0' && !latest.scanning")
