@@ -56,6 +56,8 @@ let chart='audio', stream, pending, scheduled=false, paintedCount=0, freshCount=
 const measureChart=chartParams.has('fps')||chartParams.get('local')==='1';
 let distinctCount=0,lastGeometry=null,nextPaint=0;
 let lastId=0, lastGeneration, lastArrival=0, lastSample=0, accent;
+const movingScan=s=>!!s&&!s.error&&s.scanning&&!s.signal_hold;
+const spectrumAllowed=s=>!!s&&!s.error&&!movingScan(s)&&!!s.channel&&Number.isFinite(s.config?.channels?.find(c=>c.id===s.channel)?.frequency);
 function bounds(bins,other=bins){
  let low=Infinity,high=-Infinity;
  for(let i=0;i<bins.length;i++){low=Math.min(low,bins[i],other[i]);high=Math.max(high,bins[i],other[i])}
@@ -97,6 +99,7 @@ function clearPlot(text='Unavailable'){
 }
 function drawSpectrum(s){
  for(const id of ['chart-audio','chart-rf'])$(id).disabled=false;
+ if(movingScan(s))return clearPlot('Scanning');
  const frequency=state=>state?.config?.channels?.find(c=>c.id===state.channel)?.frequency;
  if(!s?.channel||s.error||s.blanking||s.spectrum_generation!==lastGeneration ||
     s.channel!==latest?.channel || frequency(s)!==frequency(latest))
@@ -105,7 +108,7 @@ function drawSpectrum(s){
 function paint(){
  scheduled=false;
  const f=pending;
- if(!f||document.hidden||!latest||latest.error||latest.blanking||latest.spectrum_generation!==f[0])return;
+ if(!f||document.hidden||!spectrumAllowed(latest)||latest.blanking||latest.spectrum_generation!==f[0])return;
  const now=performance.now();
  if(now-lastArrival>300)return clearPlot();
  const bins=f[3];
@@ -139,6 +142,10 @@ function paint(){
  if(pending===f){scheduled=true;requestAnimationFrame(paint)}
 }
 function receiveFrame(f){
+ if(movingScan(latest))return;
+ // A rejected server sample is not itself a stale stream; the freshness timer
+ // clears the graph if no valid replacement arrives within the normal window.
+ if(f===null && spectrumAllowed(latest) && !latest.blanking)return;
  if(!f||!latest?.channel||latest.error||latest.blanking||latest.spectrum_generation!==f[0])return clearPlot(latest?.blanking?'Tuning':'Unavailable');
  if(lastGeneration!==f[0]){lastGeneration=f[0];lastId=0}
  if(!Number.isSafeInteger(f[2])||f[2]<=lastId)return;
@@ -149,7 +156,7 @@ function receiveFrame(f){
  if(!scheduled){scheduled=true;requestAnimationFrame(paint)}
 }
 function selectChart(name){
- stream?.close();chart=name;lastGeneration=null;lastId=0;clearPlot();
+ stream?.close();stream=null;chart=name;lastGeneration=null;lastId=0;clearPlot(movingScan(latest)?'Scanning':'Unavailable');
  for(const id of ['audio','rf']){
   const button=$('chart-'+id);button.classList.toggle('active',id===name);button.setAttribute('aria-pressed',String(id===name));
  }
@@ -157,10 +164,16 @@ function selectChart(name){
  axis.forEach((el,i)=>el.textContent=ticks[i]);
  canvas.setAttribute('aria-label',(name==='rf'?'RF relative to tuned channel':'Audio')+' spectrum, adaptive dBFS, smoothed bars and white peak hold markers');
  accent=getComputedStyle(canvas).getPropertyValue('--accent-primary');
- if(document.hidden)return;
+ if(document.hidden||!spectrumAllowed(latest))return;
  const feed=stream=new EventSource('/api/spectrum/'+name);
  feed.onmessage=e=>{if(feed===stream)receiveFrame(JSON.parse(e.data))};
  feed.onerror=()=>{if(feed===stream)clearPlot()};
+}
+function syncSpectrum(){
+ if(document.hidden||!spectrumAllowed(latest)){
+  if(stream){stream.close();stream=null;lastGeneration=null;lastId=0}
+  clearPlot(movingScan(latest)?'Scanning':'Unavailable');
+ }else if(!stream)selectChart(chart);
 }
 for(const name of ['audio','rf'])$('chart-'+name).onclick=()=>{if(chart!==name)selectChart(name)};
 document.addEventListener('visibilitychange',()=>selectChart(chart));
@@ -184,7 +197,8 @@ function render(s){
  const v=controllerAdapter.view(s), c=v.channel;
  if(s!==latest)updateSample(s,c,v.threshold);
  latest=s;
- $('link').textContent='Controller online';$('link').className='badge online';
+ syncSpectrum();
+ $('link').textContent=s.error?'Controller offline':'Controller online';$('link').className=s.error?'badge offline':'badge online';
  $('name').textContent=c?(c.label||c.id):'No preset confirmed';
  $('tuned-frequency').textContent=c?(c.frequency/1e6).toFixed(4)+' MHz · '+c.mode:'—';
  $('detail').textContent='Global threshold '+db(v.threshold);
@@ -218,7 +232,7 @@ function render(s){
  }
  if(s.error)$('error').textContent=s.error;
 }
-function offline(message){drawSpectrum(null);latest=null;lastObserved=null;listKey=null;$('state').textContent='Controller unavailable';$('state').className='failure';$('detail').textContent='Threshold unavailable';$('progress').textContent='Scan position unavailable';$('recent').hidden=true;$('recent').textContent='Recently observed: unavailable';$('link').textContent='Controller offline';$('link').className='badge offline';$('name').textContent='Controller status unavailable';$('tuned-frequency').textContent='—';clearSample();$('threshold-marker').hidden=$('threshold-marker-label').hidden=true;$('scan').className=$('hold').className='';$('error').textContent=message;document.querySelectorAll('main button, #presets-menu button, #presets-menu input, #settings-menu button[type=submit]').forEach(x=>x.disabled=true)}
+function offline(message){drawSpectrum(null);latest=null;syncSpectrum();lastObserved=null;listKey=null;$('state').textContent='Controller unavailable';$('state').className='failure';$('detail').textContent='Threshold unavailable';$('progress').textContent='Scan position unavailable';$('recent').hidden=true;$('recent').textContent='Recently observed: unavailable';$('link').textContent='Controller offline';$('link').className='badge offline';$('name').textContent='Controller status unavailable';$('tuned-frequency').textContent='—';clearSample();$('threshold-marker').hidden=$('threshold-marker-label').hidden=true;$('scan').className=$('hold').className='';$('error').textContent=message;document.querySelectorAll('main button, #presets-menu button, #presets-menu input, #settings-menu button[type=submit]').forEach(x=>x.disabled=true)}
 async function request(req,settings=false){if(busy||!latest)return false;busy=true;generation++;render(latest);const target=settings?$(settings==='scan'?'scan-settings-message':'settings-message'):$('error');target.textContent='';try{const r=await fetch(req.path,{method:req.method,headers:{'Content-Type':'application/json'},body:JSON.stringify(req.body),...(req.path==='/api/threshold'?{signal:AbortSignal.timeout(5000)}:{})});const data=await r.json();if(!r.ok){if(r.status===409){target.textContent='Revision conflict: changes were not saved. Reload the form and retry.';await refresh();return false}throw Error(data.error||'Request failed')}render(data);target.textContent=settings?'Saved by controller':'';return true}catch(e){clearSample();target.textContent=req.path==='/api/threshold'?'Threshold request failed; outcome may be unknown. Check controller status before retrying.':e.message;return false}finally{busy=false;if(latest)render(latest)}}
 async function refresh(){const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(1500)});if(!r.ok)throw Error('Status unavailable');const s=await r.json();controllerAdapter.view(s);render(s)}
 async function poll(){if(polling||busy)return;polling=true;const g=generation;try{const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(1500)});if(!r.ok)throw Error('Status unavailable');const s=await r.json();controllerAdapter.view(s);if(!busy&&g===generation)render(s)}catch(e){if(!busy&&g===generation)offline(e.message)}finally{polling=false}}

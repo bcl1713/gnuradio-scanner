@@ -28,6 +28,7 @@ h1 { margin: 0; font-size: 1.125rem; letter-spacing: .02em; white-space:nowrap; 
 .badge { flex: none; padding: 4px 10px; border: 1px solid var(--border-subtle); border-radius: 9999px; color: var(--text-muted); font-size: .75rem; }
 .badge.online { color: var(--status-ok); }
 .badge.offline { color: var(--status-err); }
+#link { width:140px; text-align:center; white-space:nowrap; }
 #now { margin: 8px 0 12px; padding: 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); }
 .eyebrow { margin: 0 0 4px; color: var(--text-muted); font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 #name { font-size: 1.2rem; font-weight: 700; overflow-wrap: anywhere; }
@@ -132,7 +133,7 @@ summary:focus-visible { outline:2px solid var(--accent-primary); outline-offset:
 .spectrum-axis span:nth-child(3) { color:var(--text-primary); }
 #fps { color:var(--text-muted); font-size:.75rem; }
 
-#audio-state { color:var(--text-muted); font-size:.8rem; flex:none; padding:4px 8px; border:1px solid var(--border-subtle); border-radius:9999px; white-space:nowrap; }
+#audio-state { color:var(--text-muted); font-size:.8rem; flex:none; box-sizing:border-box; width:104px; text-align:center; padding:4px 8px; border:1px solid var(--border-subtle); border-radius:9999px; white-space:nowrap; }
 #audio-state.live { color:var(--status-ok); }
 .graph canvas { height:136px; }
 @media(min-width:760px){
