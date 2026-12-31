@@ -22,6 +22,9 @@ STATUS = {'revision':'fixture', 'channel':'a', 'scanning':True, 'signal_hold':Fa
 
 class QuietHandler(SimpleHTTPRequestHandler):
     def log_message(self, *args): pass
+    def end_headers(self):
+        self.send_header('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'")
+        super().end_headers()
 
 class ScanDisplay(unittest.TestCase):
     @classmethod
@@ -86,6 +89,20 @@ class ScanDisplay(unittest.TestCase):
         self.assertEqual(result,{'count':1,'live':'Live','transient':'Live','retune':['Unavailable',True],
           'moving':['Scanning',2],'manual':'Live','stale':['Unavailable',True],
           'error':['Unavailable','Controller offline',2]})
+    def test_cursor_hidden_only_in_local_kiosk_and_controls_work(self):
+        self.assertEqual(self.page.locator('body').evaluate('(el) => getComputedStyle(el).cursor'), 'none')
+        self.assertEqual(self.page.locator('#presets-menu').evaluate('(el) => getComputedStyle(el).cursor'), 'none')
+        self.page.locator('#presets-menu summary').click()
+        self.assertTrue(self.page.locator('#presets-menu').evaluate('(el) => el.open'))
+        self.page.goto(f'http://127.0.0.1:{self.server.server_port}/')
+        self.assertNotEqual(self.page.locator('#presets-menu').evaluate('(el) => getComputedStyle(el).cursor'), 'none')
+
+    def test_loader_hides_cursor_even_on_retry_button(self):
+        html = (ROOT.parent / 'services' / 'kiosk-loading.html').read_text()
+        self.page.set_content(html)
+        self.assertEqual(self.page.locator('body').evaluate('(el) => getComputedStyle(el).cursor'), 'none')
+        self.assertEqual(self.page.locator('#retry').evaluate('(el) => getComputedStyle(el).cursor'), 'none')
+
     def test_badges_keep_width(self):
         result=self.page.evaluate('''() => ['Live','Tuning','Unavailable','Scanning'].map(t=>{
           $('audio-state').textContent=t; return [$('audio-state').getBoundingClientRect().width,$('presets-menu').getBoundingClientRect().x]

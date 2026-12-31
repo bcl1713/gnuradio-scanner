@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jeep Scanner</title>
 <style>
+html, html * { cursor: none !important; }
 :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#181926;color:#cdd6f4;font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}main{width:min(90vw,500px);background:#212333;border:1px solid #343852;border-radius:10px;padding:32px}h1{margin:0 0 8px;font-size:1.4rem}p{color:#939ab7} .label{color:#7aa2f7;text-transform:uppercase;font-size:.75rem;letter-spacing:.08em;font-weight:700}.pulse{display:inline-block;width:10px;height:10px;border-radius:50%;background:#7aa2f7;margin-right:8px}button{font:inherit;font-weight:600;color:#181926;background:#7aa2f7;border:0;border-radius:6px;padding:12px 22px;min-height:48px;cursor:pointer}button:focus-visible{outline:3px solid #bb9af7;outline-offset:3px}[hidden]{display:none}
 </style></head><body><main><div class="label">Jeep SDR</div><h1>Jeep Scanner</h1><p id="status" role="status"><span class="pulse"></span>Starting dashboard…</p><p id="detail">The display is ready. Waiting for the dashboard; receiver and audio may take longer.</p><button id="retry" hidden>Try again</button></main>
 <script>

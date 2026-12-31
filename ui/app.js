@@ -1,4 +1,5 @@
 'use strict';
+if (new URLSearchParams(location.search).get('local') === '1') document.documentElement.classList.add('local-kiosk');
 const $=id=>document.getElementById(id);
 let latest=null, busy=false, polling=false, generation=0, editing=null, editRevision=null, settingsRevision=null, recent=[], lastObserved=null, listKey=null;
 let thresholdWorking=false, thresholdQueue=[], thresholdPointers=new Map();

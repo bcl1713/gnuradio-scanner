@@ -27,11 +27,15 @@ window { background: #181926; color: #cdd6f4; }
 #warning { color: #e0af68; font-size: 14px; font-weight: bold; }
 '''
 
-def main(Gtk, GLib):
+def main(Gtk, GLib, Gdk):
     window = Gtk.Window()
     window.set_title('Jeep Scanner startup backdrop')
     window.set_decorated(False)
     window.connect('destroy', Gtk.main_quit)
+    def hide_cursor(widget):
+        cursor = Gdk.Cursor.new_for_display(widget.get_display(), Gdk.CursorType.BLANK_CURSOR)
+        widget.get_window().set_cursor(cursor)
+    window.connect('realize', hide_cursor)
     provider = Gtk.CssProvider()
     provider.load_from_data(CSS)
     Gtk.StyleContext.add_provider_for_screen(window.get_screen(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
@@ -67,5 +71,5 @@ def main(Gtk, GLib):
 if __name__ == '__main__':
     import gi
     gi.require_version('Gtk', '3.0')
-    from gi.repository import Gtk, GLib
-    main(Gtk, GLib)
+    from gi.repository import Gtk, GLib, Gdk
+    main(Gtk, GLib, Gdk)

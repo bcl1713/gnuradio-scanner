@@ -25,16 +25,26 @@ class SplashTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('kiosk_splash', path)
         module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
         gtk, glib = mock.Mock(), mock.Mock()
-        module.main(gtk, glib)
+        module.main(gtk, glib, mock.Mock())
         glib.idle_add.assert_called_once()
         glib.timeout_add_seconds.assert_called_once()
+
+    def test_splash_installs_blank_cursor_on_realize(self):
+        spec = importlib.util.spec_from_file_location('kiosk_splash', path)
+        module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+        gtk, glib, gdk = mock.Mock(), mock.Mock(), mock.Mock()
+        module.main(gtk, glib, gdk)
+        callbacks = {c.args[0]: c.args[1] for c in gtk.Window.return_value.connect.call_args_list}
+        callbacks['realize'](gtk.Window.return_value)
+        gdk.Cursor.new_for_display.assert_called_once_with(gtk.Window.return_value.get_display(), gdk.CursorType.BLANK_CURSOR)
+        gtk.Window.return_value.get_window.return_value.set_cursor.assert_called_once_with(gdk.Cursor.new_for_display.return_value)
 
     def test_main_shows_fullscreen_window_and_runs_event_loop(self):
         spec = importlib.util.spec_from_file_location('kiosk_splash', path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         gtk = mock.Mock()
-        module.main(gtk, mock.Mock())
+        module.main(gtk, mock.Mock(), mock.Mock())
         gtk.Window.assert_called_once()
         gtk.Window.return_value.fullscreen.assert_called_once()
         gtk.Window.return_value.show_all.assert_called_once()
