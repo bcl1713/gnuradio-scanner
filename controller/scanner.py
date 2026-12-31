@@ -59,12 +59,50 @@ class Controller:
             with open(self.path, encoding='utf8') as f: config=json.load(f)
         self.config=validate(config); self.revision=uuid.uuid4().hex
         self.scanning=False; self.index=None; self.error=None; self.signal=None; self.signal_at=None; self.detector=None; self.ready=0; self.entered=0
+        self.intent=None; self.retry_at=0
         try:
-            with open(self.path+'.selection', encoding='utf8') as f: saved=json.load(f)
-            ch=next((ch for ch in self.config['channels'] if all(saved.get(k)==ch.get(k) for k in ('id','frequency','mode'))),None)
-            if ch is not None: self.select(ch['id'],self.revision)
+            with open(self.path+'.intent', encoding='utf8') as f: intent=json.load(f)
+            if intent == {'mode':'scan'}:
+                self.intent=intent
+                if self.eligible(): self.scanning=True
+                else: self.error='no enabled channels in active banks'
+            elif isinstance(intent,dict) and intent.get('mode')=='manual':
+                ch=next((ch for ch in self.config['channels'] if all(intent.get(k)==ch.get(k) for k in ('id','frequency')) and intent.get('channel_mode')==ch.get('mode')),None)
+                if ch is not None:
+                    self.intent=intent; self._recover()
+        except FileNotFoundError:
+            try:
+                with open(self.path+'.selection', encoding='utf8') as f: saved=json.load(f)
+                ch=next((ch for ch in self.config['channels'] if all(saved.get(k)==ch.get(k) for k in ('id','frequency','mode'))),None)
+                if ch is not None:
+                    self._save_intent({'mode':'manual','id':ch['id'],'frequency':ch['frequency'],'channel_mode':ch['mode']}); self._recover()
+            except (OSError, ValueError, TypeError, AttributeError):
+                pass
         except (OSError, ValueError, TypeError, AttributeError):
             pass
+        except Exception as e:
+            self._fail(e)
+    def _save_intent(self, intent):
+        path=self.path+'.intent'; directory=os.path.dirname(os.path.abspath(path)); os.makedirs(directory,exist_ok=True)
+        fd,temp=tempfile.mkstemp(prefix='.intent-',dir=directory)
+        try:
+            with os.fdopen(fd,'w',encoding='utf8') as f:
+                json.dump(intent,f); f.flush(); os.fsync(f.fileno())
+            os.replace(temp,path)
+        finally:
+            if os.path.exists(temp): os.unlink(temp)
+        self.intent=intent
+    def _recover(self):
+        try:
+            if self.intent == {'mode':'scan'}:
+                if not self.eligible(): raise ValueError('no enabled channels in active banks')
+                self.scanning=True; self._advance()
+            elif self.intent and self.intent.get('mode')=='manual':
+                i=next((i for i,ch in enumerate(self.config['channels']) if all(self.intent.get(k)==ch.get(k) for k in ('id','frequency')) and self.intent.get('channel_mode')==ch.get('mode')),None)
+                if i is None: raise ValueError('saved selection no longer matches a preset')
+                self.receiver.tune(copy.deepcopy(self.config['channels'][i]),self.config['global_threshold'])
+                self.index=i; self.scanning=False; self.ready=self.clock()+self.config['blank']
+            self.error=None; self.revision=uuid.uuid4().hex
         except Exception as e:
             self._fail(e)
     def _save_selection(self, ch):
@@ -120,7 +158,11 @@ class Controller:
                 if os.path.exists(temp): os.unlink(temp)
             self.config=new; self.index=retained; self.detector=None; self.signal=None; self.revision=uuid.uuid4().hex
             if retained is None:
-                try: self._save_selection(None)
+                try:
+                    self._save_selection(None)
+                    if (self.intent and self.intent.get('mode')=='manual' and
+                            not any(all(self.intent.get(k)==ch.get(k) for k in ('id','frequency')) and self.intent.get('channel_mode')==ch.get('mode') for ch in new['channels'])):
+                        self._save_intent({'mode':'idle'})
                 except OSError: self.error='could not clear saved manual selection'
             self.scanning=was_scanning and bool(self.eligible())
             if self.scanning and retained not in self.eligible(): self.index=None
@@ -172,6 +214,7 @@ class Controller:
             if index is None: raise ValueError('unknown channel')
             ch=self.config['channels'][index]
             threshold=self.config['global_threshold']
+            self._save_intent({'mode':'manual','id':ch['id'],'frequency':ch['frequency'],'channel_mode':ch['mode']})
             self.scanning=False; self.index=None; self.signal=None; self.detector=None
             try:
                 self._save_selection(None)
@@ -185,10 +228,15 @@ class Controller:
         with self.lock:
             if revision is not None and revision != self.revision: raise ValueError('stale revision')
             if action=='hold':
-                self._save_selection(None if self.index is None else self.config['channels'][self.index])
-                self.scanning=False; self.detector=None; self.revision=uuid.uuid4().hex; return
+                ch=None if self.index is None else self.config['channels'][self.index]
+                if ch is None and self.error and self.intent and self.intent.get('mode')=='manual':
+                    self.scanning=False; self.revision=uuid.uuid4().hex; return
+                self._save_intent({'mode':'idle'} if ch is None else {'mode':'manual','id':ch['id'],'frequency':ch['frequency'],'channel_mode':ch['mode']})
+                self._save_selection(ch)
+                self.scanning=False; self.detector=None; self.error=None; self.revision=uuid.uuid4().hex; return
             if action=='scan':
                 if not self.eligible(): raise ValueError('no enabled channels in active banks')
+                self._save_intent({'mode':'scan'})
                 self._save_selection(None)
                 self.scanning=True; self.index=None; self.signal=None; self.detector=None; self.error=None; self.revision=uuid.uuid4().hex; return
             if action=='skip':
@@ -199,8 +247,11 @@ class Controller:
             raise ValueError('unknown action')
     def _fail(self,e):
         self.scanning=False; self.signal=None; self.detector=None; self.index=None; self.error=str(e)
+        self.retry_at=self.clock()+5; self.revision=uuid.uuid4().hex
     def tick(self):
         with self.lock:
+            if self.error and self.intent and self.clock()>=self.retry_at:
+                self._recover(); return
             if not self.scanning and self.index is None: return
             try:
                 if self.index is None: self._advance(); return
