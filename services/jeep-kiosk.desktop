@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Jeep SDR kiosk
+Exec=/bin/sh /home/brian/.local/share/jeep-sdr/gnuradio/kiosk-session-start.sh
+X-GNOME-Autostart-enabled=true

@@ -1,0 +1,11 @@
+[Unit]
+Description=Jeep SDR local display kiosk
+StartLimitIntervalSec=900
+StartLimitBurst=3
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 %h/.local/share/jeep-sdr/gnuradio/kiosk_startup.py
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=20
