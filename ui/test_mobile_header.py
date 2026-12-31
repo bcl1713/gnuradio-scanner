@@ -16,7 +16,7 @@ class MobileHeaderTest(unittest.TestCase):
         self.addCleanup(server.shutdown)
         with sync_playwright() as p:
             browser = p.chromium.launch()
-            for width, height in [(360, 800), (800, 360)]:
+            for width, height in [(320, 568), (360, 800), (800, 360)]:
                 with self.subTest(width=width):
                     page = browser.new_page(viewport={'width': width, 'height': height}, is_mobile=True, has_touch=True)
                     page.goto(f'http://127.0.0.1:{server.server_port}/', wait_until='domcontentloaded')
