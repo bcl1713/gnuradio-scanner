@@ -11,7 +11,7 @@ ExecStart=/usr/bin/python3 %h/.local/share/jeep-sdr/gnuradio/headphone_volume.py
 RemainAfterExit=yes
 Restart=on-failure
 RestartSec=5
-TimeoutStartSec=70
+TimeoutStartSec=120
 
 [Install]
 WantedBy=default.target
